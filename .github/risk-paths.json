@@ -163,6 +163,11 @@
       "why": "auth: the root VM agent behind the forced SSH command, and its request validation"
     },
     {
+      "glob": "internal/provisioning/**",
+      "level": "L2",
+      "why": "auth: the check that keeps cloud-init input from the reserved account, SSH, network and datasource keys"
+    },
+    {
       "glob": "state.go",
       "level": "L1",
       "why": "secrets and credentials: the SSH identities of the VM and the machines"
