@@ -3,6 +3,7 @@ package provisioning
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -121,7 +122,7 @@ func TestValidateCloudConfigKeys(t *testing.T) {
 		{"unknown key", "bootcmd: []\n", `cloud-config: key "bootcmd" is not supported by nsl` + unsupportedKeys},
 		{"merge key", "<<: {runcmd: []}\n", `cloud-config: key "<<" is not supported by nsl` + unsupportedKeys},
 		{"quoted merge key", "'<<': {runcmd: []}\n", `cloud-config: key "<<" is not supported by nsl` + unsupportedKeys},
-		{"file order", "runcmd: false\nusers: []\n", `cloud-config: key "runcmd" must be a list of commands`},
+		{"key checks before shapes", "runcmd: false\nusers: []\n", `cloud-config: key "users" is reserved by nsl`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			expectValidation(t, header+tc.body, tc.want, SelectableKeys)
@@ -149,6 +150,7 @@ func TestValidateCloudConfigImageKeys(t *testing.T) {
 	}{
 		{"supported subset", "runcmd: []\n", []string{"runcmd"}, ""},
 		{"not in subset before shape check", "runcmd: false\n", []string{"packages"}, unsupported},
+		{"image support before shapes", "runcmd: false\npackages: []\n", []string{"runcmd"}, `cloud-config: key "packages" is not supported by this image`},
 		{"nil list", "runcmd: []\n", nil, unsupported},
 		{"empty list", "runcmd: []\n", []string{}, unsupported},
 		{"reserved before image support", "users: []\n", []string{}, `cloud-config: key "users" is reserved by nsl`},
@@ -195,6 +197,7 @@ func TestValidateCloudConfigShapes(t *testing.T) {
 		{"mapping command item", "runcmd: [{echo: hello}]", commandItemError},
 		{"bad second command", "runcmd: [echo, false]", `cloud-config: key "runcmd": item 2 must be a string or a list of strings`},
 		{"commands mapping", "runcmd: {echo: hello}", `cloud-config: key "runcmd" must be a list of commands`},
+		{"shape checks in file order", "runcmd: false\npackage_update: 1", `cloud-config: key "runcmd" must be a list of commands`},
 		{"no commands", "runcmd: []", ""},
 		{"CA certificates mapping", "ca_certs: {trusted: [example]}", ""},
 		{"CA certificates list", "ca_certs: []", `cloud-config: key "ca_certs" must be a mapping`},
@@ -205,12 +208,41 @@ func TestValidateCloudConfigShapes(t *testing.T) {
 		{"mapping null", "apt: null", `cloud-config: key "apt" must be a mapping`},
 		{"list null", "write_files: null", `cloud-config: key "write_files" must be a list of files`},
 		{"alias to a list", "packages: &names [echo, hello]\nruncmd: *names", ""},
+		{"runcmd alias item", "runcmd: [&c echo, *c, [*c, hi]]", ""},
 		{"list and scalar alias items", "packages: [&name git, &pair [*name, '1'], *pair]", ""},
 		{"file item and path aliases", "write_files: [&file {path: &path /tmp/example}, *file, {path: *path}]", ""},
 		{"alias to an invalid value", "package_update: &value true\nruncmd: *value", `cloud-config: key "runcmd" must be a list of commands`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			expectValidation(t, header+tc.body+"\n", tc.want, SelectableKeys)
+		})
+	}
+}
+
+func TestValidateCloudConfigManyAliases(t *testing.T) {
+	const limit = 1048576
+	const listSize = 50000
+	list := header + "runcmd:\n- &a [" + strings.Repeat("x,", listSize-1) + "x]\n"
+
+	var files strings.Builder
+	files.WriteString(header + "write_files:\n- &f\n")
+	for i := range 20000 {
+		files.WriteString("  key" + strconv.Itoa(i) + ": x\n")
+	}
+	files.WriteString("  path: /tmp/example\n")
+
+	for _, tc := range []struct {
+		name   string
+		prefix string
+		alias  string
+	}{
+		{"many aliases to a large list", list, "- *a\n"},
+		{"many aliases to a large mapping", files.String(), "- *f\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			count := (limit - 1 - len(tc.prefix)) / len(tc.alias)
+			data := tc.prefix + strings.Repeat(tc.alias, count)
+			expectValidation(t, data, "", SelectableKeys)
 		})
 	}
 }
