@@ -1,6 +1,6 @@
 # Plan: Optional cloud-init provisioning
 
-**Status: Phase 0 complete, 2026-11-10. Phase 1 in progress: the image capability is done; input validation is next.** Deliver reusable machine bootstrap, such as toolchains and dotfiles, without weakening nsl's account, identity or readiness. [ADR-0013](../adr/0013-optional-cloud-init-provisioning.md) records the decision; the [provisioning contract](../specs/provisioning.md) defines flags, states and persistence. Start after Phase 7 of the [shared-VM implementation](https://github.com/frostyard/nsl/blob/e617966e80f6534aa6525f016def59ab58c1d864/docs/plans/shared-vm-implementation.md), when machines, exports and imports work through the CLI.
+**Status: Phase 0 complete, 2026-11-10. Phase 1 in progress: the image capability and the host check of the input are done; the guest schema check is next.** Deliver reusable machine bootstrap, such as toolchains and dotfiles, without weakening nsl's account, identity or readiness. [ADR-0013](../adr/0013-optional-cloud-init-provisioning.md) records the decision; the [provisioning contract](../specs/provisioning.md) defines flags, states and persistence. Start after Phase 7 of the [shared-VM implementation](https://github.com/frostyard/nsl/blob/e617966e80f6534aa6525f016def59ab58c1d864/docs/plans/shared-vm-implementation.md), when machines, exports and imports work through the CLI.
 
 ## Phase 0 — Re-validate cloud-init in machines
 
@@ -38,7 +38,7 @@ Local builds only, all discarded: VM image r11 built from `e480414`, and from th
 - Validate bounded `#cloud-config` input against the guest schema and the nsl allowlist before user modules run. Keep the machine usable when validation or provisioning fails.
 - **Done when:** the capability appears only on accepted images; conflicting options fail clearly; failed configuration leaves the machine reachable for diagnosis.
 
-**Progress, 2026-11-16: the image capability and the image integration are done (step 1). Input validation is next (step 2).**
+**Progress, 2026-11-16: the image capability and the image integration are done (step 1). Input validation (step 2) is in progress: the host check is done, and the guest schema check is next.**
 
 - Debian 13 r9 and Fedora 44 r8 ship cloud-init through the optional `image/machines/cloud-init/` layer, which a profile selects by listing its keys in `profile.json`. `scripts/compose-image.py` writes `/etc/cloud/cloud.cfg.d/99_nsl.cfg` from the keys, and the layer's finalize script masks the 5 SSH and hotplug names and records the version. Their descriptors declare `provisioning.cloud_init`: interface 1, cloud-init 25.1.4 on Debian and 26.1 on Fedora, `nocloud`, and 7 keys each (Debian `apt`, Fedora `yum_repos`). Other images get no cloud-init layer.
 - The probe's `cloud_init` check accepts the capability, on the shared machine of each declaring image and on the isolated sample. Publication refuses an image whose declared capability has no passing check, and an unknown capability.
@@ -56,6 +56,8 @@ Local builds only, all discarded, at `c572c4e`: VM image r13, the baselines Debi
 - **Masks hold.** `ssh.service`, `sshd.service`, `sshd-keygen.service`, `sshd-keygen@.service` and `cloud-init-hotplugd.socket` were `masked` and the 4 concrete units `inactive`, after the first start and after 3 restarts. No SSH host key appeared.
 - **Start time.** First-start and restart medians stay within 0.5 s of the baselines. First starts vary: `systemd-machine-id-commit.service` took 0.46 s to 3.0 s on every first boot, in baseline and cloud-init machines alike. An earlier run with 2 samples per image gave Fedora first-start medians of 2.39 s and 3.29 s, baseline and cloud-init; that run did not establish the cause of the difference. `systemd-analyze blame` gives a unit's duration, not its share of `nsl start`, so the row without that unit is an estimate.
 - **The machine still works.** `probe-machines.py` passed every check on Debian r9, Fedora r8, Arch and an isolated Debian r9 machine, the new `cloud_init` check included. It ran without `--gui`, and the broker check was skipped, because this host has no Wayland compositor. `nsl run`, the login shell `nsl -m` and `ssh-config` worked in both cloud-init machines, with nothing listening on TCP 22. `measure-machines.py` with Debian r9, Fedora r8, Arch and Tumbleweed: 4 idle machines 844.1 MiB (limit 1,200), an additional machine at p95 1.37 s (limit 2 s).
+
+**Step 2, host check, 2026-11-30.** `internal/provisioning.ValidateCloudConfig` checks a `#cloud-config` file against the rules of the contract's [input](../specs/provisioning.md#input-and-capability): its size, encoding, header, single mapping document, duplicate keys, reserved and selectable keys, the image's declared keys and the shape of each value. Unit tests cover each rule and its edge inputs. No command calls it yet: Phase 2's `--cloud-init` calls it before it changes the machine. Next: the guest's `cloud-init schema` check of the input before user modules run, and a machine that stays usable when that check fails.
 
 ## Phase 2 — Creation, seed and archives
 

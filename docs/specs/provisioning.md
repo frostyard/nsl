@@ -46,6 +46,16 @@ Package names and commands are distro-specific user configuration. nsl does not 
 - The host MUST snapshot the file and record its SHA256 before publishing the machine. Later edits to the source MUST NOT affect the machine. The host MUST NOT interpolate or execute the content.
 - The machine image MUST advertise the `provisioning.cloud_init` capability in its [descriptor](machine-images.md#descriptor). It declares the interface version, the cloud-init version, the `nocloud` datasource and the supported top-level keys. Publication accepts it only through the provisioning check of [machine-image acceptance](machine-images.md#acceptance). The CLI MUST check both the catalogue's descriptor and the running machine's. It MUST NOT install cloud-init into a machine as a fallback.
 - Selectable keys are `package_update`, `package_upgrade`, `packages`, `write_files`, `runcmd`, `ca_certs`, `apt` and `yum_repos`, narrowed by each image's declared subset. Other keys and malformed values MUST be rejected before user configuration applies.
+- The host MUST check the file before it changes the machine, and MUST stop at the first failed rule, in this order, with a message that starts with `cloud-config:` and names the key when the rule concerns one:
+  1. The file is at most 1 MiB: 1,048,576 bytes pass and 1,048,577 fail.
+  2. The file is valid UTF-8.
+  3. The first line, the bytes before the first newline, is exactly `#cloud-config`: a carriage return, a byte order mark or a space fails.
+  4. The rest is 1 YAML document whose root is a mapping. An empty document, `~` or `{}` fails with "the file has no keys".
+  5. No mapping, at any depth, has 2 equal keys.
+  6. Each top-level key is a string. A reserved key, `users`, `groups`, `ssh_authorized_keys`, `ssh_keys`, `ssh_pwauth`, `ssh_deletekeys`, `network`, `datasource`, `datasource_list` or `power_state`, fails as "reserved by nsl". Each other key MUST be a selectable key and in the image's declared subset; an image that declares no keys accepts none.
+  7. Each value has its key's shape: `package_update` and `package_upgrade` a boolean; `packages` a list of strings or of `[name, version]` pairs of 2 strings; `write_files` a list of mappings, each with an absolute `path`; `runcmd` a list of strings or of non-empty lists of strings; `ca_certs`, `apt` and `yum_repos` a mapping. An alias counts as the value it refers to.
+
+  The guest's `cloud-init schema` checks the values in more depth.
 - nsl owns the NoCloud metadata and instance ID. Users/groups, SSH keys, networking, datasource selection and reboot or power-state directives are reserved, and images MUST disable cloud-init defaults that conflict with the machine layer.
 - Accepted configuration runs as machine root. It is equivalent to explicit machine administration.
 
