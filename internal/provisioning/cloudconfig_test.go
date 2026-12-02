@@ -257,33 +257,45 @@ func TestValidateCloudConfigManyAliases(t *testing.T) {
 // resolved node and check kind, however often an alias repeats it, and each
 // call starts from its own caches.
 func TestValidateCloudConfigAliasScansOnce(t *testing.T) {
+	// The anchored sequence is an item of packages and the value runcmd's 2
+	// aliases resolve to; the anchored mapping is a write_files item and what
+	// its 2 aliases resolve to.
 	data := `#cloud-config
-packages: &names [git, make]
+packages: [&names [git, make]]
 runcmd: [*names, *names]
 write_files: [&file {path: /tmp/example}, *file, *file]
 `
 
-	count := func(t *testing.T) map[string]int {
+	scansOf := func(t *testing.T) map[string]int {
 		t.Helper()
 		scans := make(map[string]int)
-		if err := validateCloudConfig([]byte(data), SelectableKeys, func(check string, node *yaml.Node) {
-			if node.Kind == yaml.SequenceNode || node.Kind == yaml.MappingNode {
-				scans[check]++
+		err := validateCloudConfig([]byte(data), SelectableKeys, func(check string, node *yaml.Node) {
+			switch check {
+			case "string list":
+				if node.Kind != yaml.SequenceNode {
+					t.Errorf("the %s check scanned a %v node, want a sequence", check, node.Kind)
+				}
+			case "absolute path":
+				if node.Kind != yaml.MappingNode {
+					t.Errorf("the %s check scanned a %v node, want a mapping", check, node.Kind)
+				}
+			default:
+				t.Errorf("unexpected shape check %q", check)
 			}
-		}); err != nil {
+			scans[check]++
+		})
+		if err != nil {
 			t.Fatalf("validateCloudConfig: %v", err)
 		}
 		return scans
 	}
 
-	for _, round := range []struct {
-		name  string
-		first bool
-	}{{"first call", true}, {"second call", false}} {
-		t.Run(round.name, func(t *testing.T) {
-			scans := count(t)
-			// The sequence is scanned once for packages and its 2 runcmd
-			// aliases, and the mapping once for its own item and 2 aliases.
+	for _, round := range []string{"first call", "second call"} {
+		t.Run(round, func(t *testing.T) {
+			scans := scansOf(t)
+			// One scan for the one sequence, which packages checks as its
+			// item and runcmd's 2 aliases resolve to, and one for the one
+			// mapping, likewise.
 			if scans["string list"] != 1 {
 				t.Errorf("string-list scans = %d, want 1 for the one sequence", scans["string list"])
 			}
