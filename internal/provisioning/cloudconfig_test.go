@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 const (
@@ -171,6 +173,8 @@ func TestValidateCloudConfigShapes(t *testing.T) {
 		{"update true", "package_update: true", ""},
 		{"update string", `package_update: "yes"`, `cloud-config: key "package_update" must be true or false`},
 		{"update null", "package_update: null", `cloud-config: key "package_update" must be true or false`},
+		{"update yes", "package_update: yes", `cloud-config: key "package_update" must be true or false`},
+		{"update on", "package_update: on", `cloud-config: key "package_update" must be true or false`},
 		{"upgrade false", "package_upgrade: false", ""},
 		{"upgrade number", "package_upgrade: 1", `cloud-config: key "package_upgrade" must be true or false`},
 		{"package names", "packages: [git, make]", ""},
@@ -186,6 +190,7 @@ func TestValidateCloudConfigShapes(t *testing.T) {
 		{"files mapping", "write_files: {path: /etc/example}", `cloud-config: key "write_files" must be a list of files`},
 		{"file item string", "write_files: [hello]", `cloud-config: key "write_files": item 1 must be a mapping`},
 		{"missing path", "write_files: [{content: hello}]", pathError},
+		{"merge key gives no path", "write_files: [{<<: {path: /x}}]", pathError},
 		{"relative path", "write_files: [{path: etc/example}]", pathError},
 		{"numeric path", "write_files: [{path: 1}]", pathError},
 		{"no files", "write_files: []", ""},
@@ -243,6 +248,63 @@ func TestValidateCloudConfigManyAliases(t *testing.T) {
 			count := (limit - 1 - len(tc.prefix)) / len(tc.alias)
 			data := tc.prefix + strings.Repeat(tc.alias, count)
 			expectValidation(t, data, "", SelectableKeys)
+		})
+	}
+}
+
+// TestValidateCloudConfigAliasScansOnce counts the shape scans a file's
+// ordinary aliases cause, through the real validation path: one scan for each
+// resolved node and check kind, however often an alias repeats it, and each
+// call starts from its own caches.
+func TestValidateCloudConfigAliasScansOnce(t *testing.T) {
+	// The anchored sequence is an item of packages and the value runcmd's 2
+	// aliases resolve to; the anchored mapping is a write_files item and what
+	// its 2 aliases resolve to.
+	data := `#cloud-config
+packages: [&names [git, make]]
+runcmd: [*names, *names]
+write_files: [&file {path: /tmp/example}, *file, *file]
+`
+
+	scansOf := func(t *testing.T) map[string]int {
+		t.Helper()
+		scans := make(map[string]int)
+		err := validateCloudConfig([]byte(data), SelectableKeys, func(check string, node *yaml.Node) {
+			switch check {
+			case "string list":
+				if node.Kind != yaml.SequenceNode {
+					t.Errorf("the %s check scanned a %v node, want a sequence", check, node.Kind)
+				}
+			case "absolute path":
+				if node.Kind != yaml.MappingNode {
+					t.Errorf("the %s check scanned a %v node, want a mapping", check, node.Kind)
+				}
+			default:
+				t.Errorf("unexpected shape check %q", check)
+			}
+			scans[check]++
+		})
+		if err != nil {
+			t.Fatalf("validateCloudConfig: %v", err)
+		}
+		return scans
+	}
+
+	for _, round := range []string{"first call", "second call"} {
+		t.Run(round, func(t *testing.T) {
+			scans := scansOf(t)
+			// One scan for the one sequence, which packages checks as its
+			// item and runcmd's 2 aliases resolve to, and one for the one
+			// mapping, likewise.
+			if scans["string list"] != 1 {
+				t.Errorf("string-list scans = %d, want 1 for the one sequence", scans["string list"])
+			}
+			if scans["absolute path"] != 1 {
+				t.Errorf("absolute-path scans = %d, want 1 for the one mapping", scans["absolute path"])
+			}
+			if len(scans) != 2 {
+				t.Errorf("checks scanned = %v, want the 2 kinds", scans)
+			}
 		})
 	}
 }

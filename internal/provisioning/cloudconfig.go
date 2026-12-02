@@ -23,6 +23,13 @@ var reservedKeys = []string{
 // ValidateCloudConfig checks the size, encoding, header, YAML structure and
 // duplicate keys, then checks the top-level keys, image support and value shapes.
 func ValidateCloudConfig(data []byte, imageKeys []string) error {
+	return validateCloudConfig(data, imageKeys, nil)
+}
+
+// validateCloudConfig is ValidateCloudConfig with an observer of each shape
+// check, which tests use to count the work aliases cause; onScan is nil in
+// production.
+func validateCloudConfig(data []byte, imageKeys []string, onScan func(check string, node *yaml.Node)) error {
 	if len(data) > 1<<20 {
 		return errors.New("cloud-config: the file is larger than 1 MiB (1048576 bytes)")
 	}
@@ -86,6 +93,7 @@ func ValidateCloudConfig(data []byte, imageKeys []string) error {
 	checks := shapeChecks{
 		stringLists:   make(map[*yaml.Node]bool),
 		absolutePaths: make(map[*yaml.Node]bool),
+		onScan:        onScan,
 	}
 	for i := 0; i < len(root.Content); i += 2 {
 		if err := checks.checkShape(root.Content[i].Value, resolveAlias(root.Content[i+1])); err != nil {
@@ -183,13 +191,20 @@ func hasAbsolutePath(mapping *yaml.Node) bool {
 type shapeChecks struct {
 	stringLists   map[*yaml.Node]bool
 	absolutePaths map[*yaml.Node]bool
+	// onScan hears every node a check really scans, for tests that count the
+	// work a file's aliases cause; nil in production.
+	onScan func(check string, node *yaml.Node)
 }
 
-func cachedNodeCheck(cache map[*yaml.Node]bool, node *yaml.Node, check func(*yaml.Node) bool) bool {
+// cached reports the check's verdict for a resolved node, scanning it once.
+func (checks shapeChecks) cached(check string, cache map[*yaml.Node]bool, node *yaml.Node, fn func(*yaml.Node) bool) bool {
 	if valid, ok := cache[node]; ok {
 		return valid
 	}
-	valid := check(node)
+	if checks.onScan != nil {
+		checks.onScan(check, node)
+	}
+	valid := fn(node)
 	cache[node] = valid
 	return valid
 }
@@ -206,7 +221,7 @@ func (checks shapeChecks) checkShape(key string, value *yaml.Node) error {
 		}
 		for i, item := range value.Content {
 			item = resolveAlias(item)
-			if !isScalar(item, "!!str") && (len(item.Content) != 2 || !cachedNodeCheck(checks.stringLists, item, isStringList)) {
+			if !isScalar(item, "!!str") && (len(item.Content) != 2 || !checks.cached("string list", checks.stringLists, item, isStringList)) {
 				return fmt.Errorf(`cloud-config: key "packages": item %d must be a package name or a [name, version] pair`, i+1)
 			}
 		}
@@ -219,7 +234,7 @@ func (checks shapeChecks) checkShape(key string, value *yaml.Node) error {
 			if item.Kind != yaml.MappingNode {
 				return fmt.Errorf(`cloud-config: key "write_files": item %d must be a mapping`, i+1)
 			}
-			if !cachedNodeCheck(checks.absolutePaths, item, hasAbsolutePath) {
+			if !checks.cached("absolute path", checks.absolutePaths, item, hasAbsolutePath) {
 				return fmt.Errorf(`cloud-config: key "write_files": item %d: path must be an absolute path`, i+1)
 			}
 		}
@@ -229,7 +244,7 @@ func (checks shapeChecks) checkShape(key string, value *yaml.Node) error {
 		}
 		for i, item := range value.Content {
 			item = resolveAlias(item)
-			if !isScalar(item, "!!str") && (len(item.Content) == 0 || !cachedNodeCheck(checks.stringLists, item, isStringList)) {
+			if !isScalar(item, "!!str") && (len(item.Content) == 0 || !checks.cached("string list", checks.stringLists, item, isStringList)) {
 				return fmt.Errorf(`cloud-config: key "runcmd": item %d must be a string or a list of strings`, i+1)
 			}
 		}
