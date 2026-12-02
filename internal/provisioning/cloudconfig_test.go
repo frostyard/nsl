@@ -254,8 +254,19 @@ func TestValidateCloudConfigManyAliases(t *testing.T) {
 
 // TestValidateCloudConfigAliasScansOnce counts the shape scans a file's
 // ordinary aliases cause, through the real validation path: one scan for each
-// resolved node and check kind, however often an alias repeats it, and each
-// call starts from its own caches.
+// resolved node and check kind within a validation call, however often an
+// alias repeats it.
+//
+// The count measures the work one call does, not the caches' lifetime or
+// allocation scope. Every call decodes the file again, so each round resolves
+// new node pointers, and a cache that outlived the call but was keyed by node
+// pointer would still scan each of them once. The two rounds below therefore
+// repeat the same deterministic assertion; a second call passing it does not
+// show that the caches are per-call.
+//
+// Focused run (no VM needed):
+//
+//	go test ./internal/provisioning -run '^TestValidateCloudConfigAliasScansOnce$' -count=1
 func TestValidateCloudConfigAliasScansOnce(t *testing.T) {
 	// The anchored sequence is an item of packages and the value runcmd's 2
 	// aliases resolve to; the anchored mapping is a write_files item and what
@@ -295,7 +306,8 @@ write_files: [&file {path: /tmp/example}, *file, *file]
 			scans := scansOf(t)
 			// One scan for the one sequence, which packages checks as its
 			// item and runcmd's 2 aliases resolve to, and one for the one
-			// mapping, likewise.
+			// mapping, likewise. Each round decodes the file again, so this
+			// counts the same work on new nodes, not a reused cache.
 			if scans["string list"] != 1 {
 				t.Errorf("string-list scans = %d, want 1 for the one sequence", scans["string list"])
 			}
