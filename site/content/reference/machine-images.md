@@ -37,6 +37,7 @@ All images are x86-64. A new distro or release has to pass the same acceptance t
 
 ## Distro notes
 
+- **Debian 13** (`debian:13`) and **Fedora 44** (`fedora:44`) ship cloud-init installed but disabled, with no NoCloud seed. [nsl v0.14.0 ↗](https://github.com/frostyard/nsl/releases/tag/v0.14.0) has no CLI provisioning or seed option, so cloud-init stays off on these images.
 - **Debian testing** and **Fedora Rawhide** are development branches. Each week's image is the branch as it was that week, and upgrading packages in your machine keeps it on the branch, so expect the occasional breakage. A Debian testing machine stays on testing after forky is released.
 - **Ubuntu 24.04 LTS** ships systemd 255 and Podman 4.9, older than the other images.
 - **CentOS Stream 10** enables EPEL, and adds GLES libraries so GTK 4 applications render.
