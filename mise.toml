@@ -12,7 +12,7 @@ lockfile = true
 # make lint, and so make verify and make ci; the Makefile checks this release.
 golangci-lint = "2.16.0"
 # make bump: the next version from conventional commits, per .svu.yml.
-svu = "3.4.1"
+svu = "3.4.4"
 # The template gate (make verify) runs scripts/check-template.mjs and the Node
 # tests. Node 24 LTS.
 node = "24.22.2"
