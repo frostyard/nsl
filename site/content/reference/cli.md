@@ -12,8 +12,8 @@ Run `nsl help` for a quick command summary. For commands that take a machine nam
 | --- | --- |
 | [`nsl [-m NAME]`](../guides/machines.md#enter-a-machine) | Login shell in NAME or the default machine, in the translated host directory or the guest home. |
 | [`nsl run [-m NAME] [--root] [--cd PATH] [--host-files CODE:BEFORE:AFTER] COMMAND [ARGS...]`](../guides/machines.md#enter-a-machine) | Run a command in the machine. Arguments pass literally; a terminal is used when stdin and stdout are terminals. Flags precede COMMAND; `--` ends them. `--host-files` translates host files and links among the arguments to machine paths: CODE is `f` (one file), `F` (files), `u` (one file or link) or `U` (files or links), and BEFORE and AFTER count the other arguments before and after them, the command included ([Open files](../guides/desktop.md#open-files-with-a-machine-application)). |
-| [`nsl create NAME --distro DISTRO:RELEASE [--offline] [--isolated] [--default] [--user NAME]`](../guides/machines.md#create-a-machine) | Create a machine from a verified catalogue image. Selects the catalogue's VM image first when none is selected. |
-| [`nsl create NAME --image FILE --digest sha256:HEX [--isolated] [--default] [--user NAME]`](../guides/images.md#local-images) | Create a machine from a local machine image, offline. |
+| [`nsl create NAME --distro DISTRO:RELEASE [--offline] [--isolated] [--default] [--user NAME] [--group NAME]`](../guides/machines.md#create-a-machine) | Create a machine from a verified catalogue image. Selects the catalogue's VM image first when none is selected. |
+| [`nsl create NAME --image FILE --digest sha256:HEX [--isolated] [--default] [--user NAME] [--group NAME]`](../guides/images.md#local-images) | Create a machine from a local machine image, offline. |
 | [`nsl list [--json]`](../guides/storage.md#the-data-disk) | Every nsl VM with its state, image, resources and data disk, anything pending until its next start, and every machine with its state, image, trust tier and default marker. |
 | [`nsl default NAME`](../guides/machines.md#the-default-machine) | Make NAME the default machine. |
 | [`nsl start NAME`](../guides/machines.md#start-stop-and-idle) | Start a machine, and its VM if needed, and wait for readiness. |
@@ -74,7 +74,7 @@ On failure nothing is printed on stdout; the message goes to stderr and the exit
 ## Names
 
 - **Machine names** start with a lowercase ASCII letter, followed by lowercase letters, digits or interior hyphens, at most 24 characters.
-- **`--user`** takes a POSIX account name: a lowercase letter or underscore, then lowercase letters, digits, underscores or hyphens, at most 32 characters.
+- **`--user`** and **`--group`** take a POSIX account name: a lowercase letter or underscore, then lowercase letters, digits, underscores or hyphens, at most 32 characters.
 
 ## Guest commands
 

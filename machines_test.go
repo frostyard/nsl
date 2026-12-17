@@ -72,10 +72,45 @@ func TestCreateFromALocalImage(t *testing.T) {
 	for _, args := range [][]string{
 		{"Bad"}, {"x", "--distro", "debian:13", "--image", "f", "--digest", "sha256:" + strings.Repeat("0", 64)},
 		{"x", "--image", "f"}, {"x", "--user", "Root", "--image", "f", "--digest", "sha256:" + strings.Repeat("0", 64)},
+		{"x", "--group", "Root", "--image", "f", "--digest", "sha256:" + strings.Repeat("0", 64)},
 	} {
 		if err := a.create(args); err == nil {
 			t.Fatal("accepted", args)
 		}
+	}
+}
+
+func TestCreateWithGroupAndNonPOSIXHostGroupFallback(t *testing.T) {
+	a, f, _ := startedVM(t)
+	// When host group is valid and --group is omitted, keep host group.
+	if err := a.create(append([]string{"hostgrp", "--user", "dev"}, machineImage(t, "rootfs 0")...)); err != nil {
+		t.Fatal(err)
+	}
+	create := f.requests[len(f.requests)-1]
+	if create.Account.Group != a.group {
+		t.Fatalf("expected host group %q, got %q", a.group, create.Account.Group)
+	}
+	// When host group is not a valid POSIX name (e.g. SSSD user@domain),
+	// create with --user should fall back to --user if --group is omitted.
+	a.group = "user@domain.com"
+	if err := a.create(append([]string{"fallback", "--user", "dev"}, machineImage(t, "rootfs 1")...)); err != nil {
+		t.Fatal(err)
+	}
+	create = f.requests[len(f.requests)-1]
+	if create.Account.Group != "dev" {
+		t.Fatalf("expected fallback to dev, got %q", create.Account.Group)
+	}
+	// Explicit --group overrides fallback.
+	if err := a.create(append([]string{"explicit", "--user", "dev", "--group", "customgrp"}, machineImage(t, "rootfs 2")...)); err != nil {
+		t.Fatal(err)
+	}
+	create = f.requests[len(f.requests)-1]
+	if create.Account.Group != "customgrp" {
+		t.Fatalf("expected customgrp, got %q", create.Account.Group)
+	}
+	// Explicit empty --group is rejected even when --user is valid.
+	if err := a.create(append([]string{"emptygrp", "--user", "dev", "--group", ""}, machineImage(t, "rootfs 3")...)); err == nil {
+		t.Fatal("accepted explicit empty --group")
 	}
 }
 
