@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-19",
+  "scope": "tests",
+  "correction": "Belief: os.MkdirTemp(\"\", ...) and t.TempDir() give a directory short enough for a test's Unix sockets. Reality: both follow TMPDIR, and t.TempDir() adds the test's name, so a long TMPDIR pushes a socket path past the 108 bytes of sun_path and bind fails with EINVAL; make the directory of a test's sockets with shortTempDir, which uses /tmp, and run 1 test for each place the tests bind a socket under a long TMPDIR",
+  "evidence": "make verify in a sandbox whose TMPDIR is a long path: TestDisplayServesTheMachineUntilTheSessionEnds failed with bind: invalid argument and passed with TMPDIR=/tmp; at 64e332d a 95-byte TMPDIR failed 13 tests in 2 packages, each with bind: invalid argument",
+  "promoted_to": ""
+}

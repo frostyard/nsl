@@ -62,11 +62,7 @@ func TestExitStatusPlainError(t *testing.T) {
 
 func socketDir(t *testing.T, names ...string) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "nsl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortTempDir(t)
 	for _, name := range names {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

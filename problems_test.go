@@ -40,7 +40,7 @@ type journal struct {
 
 func listenJournal(t *testing.T) *journal {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "journal")
+	path := filepath.Join(shortTempDir(t), "journal")
 	c, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
 	if err != nil {
 		t.Fatal(err)
