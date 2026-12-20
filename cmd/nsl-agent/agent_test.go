@@ -140,9 +140,27 @@ type testAgent struct {
 	outPath, errOut string
 }
 
+// shortTempDir returns a new directory in /tmp, removed when the test ends,
+// for a test that binds Unix sockets. A socket path must fit sun_path, 108
+// bytes on Linux with the terminating NUL, and t.TempDir() follows TMPDIR,
+// which a sandbox may set to a long path, and adds the test's name.
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "nsl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return dir
+}
+
 func newTestAgent(t *testing.T, role string) *testAgent {
 	t.Helper()
-	root := t.TempDir()
+	root := shortTempDir(t) // the agent's sockets live under its root
 	for _, d := range []string{stateDir + "/machines", machinesDir, "/usr/lib/nsl", "/run"} {
 		if err := os.MkdirAll(root+d, 0755); err != nil {
 			t.Fatal(err)

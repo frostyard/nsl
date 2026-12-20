@@ -239,10 +239,7 @@ func TestDesktopSessionStartsWithTheMachine(t *testing.T) {
 func TestDesktopJoinsWaypipeAndTheBrokerToTheAgent(t *testing.T) {
 	a, f, m := withMachine(t)
 	a.waypipe = "waypipe"
-	// Unix socket paths must stay short.
-	short, _ := os.MkdirTemp("", "nsl")
-	t.Cleanup(func() { os.RemoveAll(short) })
-	a.runtimeDir = short
+	a.runtimeDir = shortTempDir(t) // the desktop's sockets live here
 	var sshArgs []string
 	f.mu.Lock()
 	f.blocking = func(ctx context.Context, bin string, args []string) (bool, error) {
@@ -320,9 +317,7 @@ func TestSSHConfigReachesTheMachineThroughTheAgent(t *testing.T) {
 }
 
 func TestNotifyReady(t *testing.T) {
-	short, _ := os.MkdirTemp("", "nsl")
-	defer os.RemoveAll(short)
-	socket := filepath.Join(short, "notify")
+	socket := filepath.Join(shortTempDir(t), "notify")
 	conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: socket, Net: "unixgram"})
 	if err != nil {
 		t.Fatal(err)

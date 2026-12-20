@@ -212,6 +212,45 @@ func testApp(t *testing.T) (*app, *fakeRunner) {
 	return a, f
 }
 
+// shortTempDir returns a new directory in /tmp, removed when the test ends,
+// for a test that binds Unix sockets. A socket path must fit sun_path, 108
+// bytes on Linux with the terminating NUL, and t.TempDir() and
+// os.MkdirTemp("", ...) follow TMPDIR, which a sandbox may set to a long path.
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "nsl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return dir
+}
+
+// TestSocketTestsUnderALongTMPDIR runs 1 test for each place the tests bind a
+// Unix socket, with a TMPDIR too long for any socket path under it.
+func TestSocketTestsUnderALongTMPDIR(t *testing.T) {
+	long := filepath.Join(t.TempDir(), strings.Repeat("x", 108))
+	if err := os.Mkdir(long, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", long)
+	for _, test := range []struct {
+		name string
+		run  func(*testing.T)
+	}{
+		{"socketDir", TestUserSystemdHint},
+		{"listenJournal", TestProblemRecordInvalidVMRecord},
+		{"desktop runtime directory", TestDesktopJoinsWaypipeAndTheBrokerToTheAgent},
+		{"NOTIFY_SOCKET", TestNotifyReady},
+	} {
+		t.Run(test.name, test.run)
+	}
+}
+
 // jsonDocument decodes a --json command's output, which must be exactly one
 // object with no fields the test does not expect.
 func jsonDocument(t *testing.T, out []byte, v any) {

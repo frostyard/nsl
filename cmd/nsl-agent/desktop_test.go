@@ -164,6 +164,18 @@ func TestDesktopBindsOnce(t *testing.T) {
 	}
 }
 
+// TestDisplayUnderALongTMPDIR runs the display test, which binds the machine's
+// sockets under the test agent's root, with a TMPDIR too long for any socket
+// path under it.
+func TestDisplayUnderALongTMPDIR(t *testing.T) {
+	long := filepath.Join(t.TempDir(), strings.Repeat("x", 108))
+	if err := os.Mkdir(long, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", long)
+	t.Run("display", TestDisplayServesTheMachineUntilTheSessionEnds)
+}
+
 func TestIsolatedVMHasNoDesktop(t *testing.T) {
 	ta := newTestAgent(t, "isolated")
 	ta.addMachine(t, "iso", machineID)
