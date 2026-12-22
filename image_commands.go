@@ -43,8 +43,9 @@ func (a *app) imageCommand(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(a.out, "Verified %s\n%s\n", image.buildID, image.path)
-		return nil
+		// The pull is complete and stays cached when this write fails.
+		_, err = fmt.Fprintf(a.out, "Verified %s\n%s\n", image.buildID, image.path)
+		return err
 	}
 	mode := catalogueCached
 	if *offline {
@@ -96,9 +97,13 @@ func (a *app) imageCommand(args []string) error {
 			VMImage   *vmImageListing  `json:"vm_image"`
 		}{catalogueListing{cat.Sequence, expires}, images, selected})
 	}
-	fmt.Fprintf(a.out, "Catalogue %d (expires %s)\n", cat.Sequence, expires)
+	if _, err = fmt.Fprintf(a.out, "Catalogue %d (expires %s)\n", cat.Sequence, expires); err != nil {
+		return err
+	}
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "KIND\tSELECTORS\tBUILD\tCACHED")
+	if _, err = fmt.Fprintln(w, "KIND\tSELECTORS\tBUILD\tCACHED"); err != nil {
+		return err
+	}
 	for _, l := range images {
 		cached, selectors := "no", strings.Join(l.Selectors, ", ")
 		if l.Cached {
@@ -107,20 +112,22 @@ func (a *app) imageCommand(args []string) error {
 		if l.Kind == "vm" {
 			selectors = "-"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", l.Kind, selectors, l.Build, cached)
+		if _, err = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", l.Kind, selectors, l.Build, cached); err != nil {
+			return err
+		}
 	}
 	if err = w.Flush(); err != nil {
 		return err
 	}
 	switch {
 	case selected == nil:
-		fmt.Fprintln(a.out, "VM image: none selected yet")
+		_, err = fmt.Fprintln(a.out, "VM image: none selected yet")
 	case selected.Pending:
-		fmt.Fprintf(a.out, "VM image: %s at the next VM start\n", shortImage(selected.Image))
+		_, err = fmt.Fprintf(a.out, "VM image: %s at the next VM start\n", shortImage(selected.Image))
 	default:
-		fmt.Fprintln(a.out, "VM image in effect:", shortImage(selected.Image))
+		_, err = fmt.Fprintln(a.out, "VM image in effect:", shortImage(selected.Image))
 	}
-	return nil
+	return err
 }
 
 // imageListing is one catalogue entry in images, as the table and as JSON.
