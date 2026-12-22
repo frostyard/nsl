@@ -205,12 +205,22 @@ func (c imageCatalogue) validate(now time.Time) error {
 	return nil
 }
 
+// parseSelector checks the syntax of DISTRO:RELEASE[@sha256:HEX] without any
+// catalogue or network access.
+func parseSelector(selector string) (name, pin string, hasPin bool, err error) {
+	name, pin, hasPin = strings.Cut(selector, "@")
+	if !selectorPattern.MatchString(name) || (hasPin && !digestPattern.MatchString(pin)) {
+		return "", "", false, errors.New("expected DISTRO:RELEASE[@sha256:HEX]")
+	}
+	return name, pin, hasPin, nil
+}
+
 // selectMachine finds the x86-64 machine image for DISTRO:RELEASE, optionally
 // pinned to a manifest digest that must still be the current selection.
 func selectMachine(cat imageCatalogue, selector string) (catalogueEntry, error) {
-	name, pin, hasPin := strings.Cut(selector, "@")
-	if !selectorPattern.MatchString(name) || (hasPin && !digestPattern.MatchString(pin)) {
-		return catalogueEntry{}, errors.New("expected DISTRO:RELEASE[@sha256:HEX]")
+	name, pin, hasPin, err := parseSelector(selector)
+	if err != nil {
+		return catalogueEntry{}, err
 	}
 	for _, entry := range cat.Images {
 		if entry.Kind != "machine" || entry.Architecture != "x86-64" {

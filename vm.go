@@ -519,11 +519,8 @@ func (a *app) startVM(v *vmRecord, autostart bool) error {
 }
 
 func (a *app) launchVM(v *vmRecord, state string, autostart bool) error {
-	if err := a.requireKVMGroup(); err != nil {
-		return fmt.Errorf("missing VM prerequisite: %w", err)
-	}
-	if _, err := a.requireSystemd(); err != nil {
-		return fmt.Errorf("missing VM prerequisite: %w", err)
+	if err := a.requireLaunchPrerequisites(); err != nil {
+		return err
 	}
 	c, err := a.loadConfig()
 	if err != nil {
@@ -549,6 +546,19 @@ func (a *app) launchVM(v *vmRecord, state string, autostart bool) error {
 		"--property=Type=exec", "--property=TimeoutStopSec=30", "--property=KillMode=mixed",
 		"--setenv=NSL_HOME=" + a.home, "--setenv=NSL_DEBUG=" + os.Getenv("NSL_DEBUG"), "--"}, a.inGroup("kvm", script)...)
 	return a.call(nil, a.err, "systemd-run", args...)
+}
+
+// requireLaunchPrerequisites checks what a VM launch needs from the host: kvm
+// group membership and a vmspawn new enough for launch's flags. It changes
+// nothing. launchVM keeps calling it, so a passed preflight never replaces it.
+func (a *app) requireLaunchPrerequisites() error {
+	if err := a.requireKVMGroup(); err != nil {
+		return fmt.Errorf("missing VM prerequisite: %w", err)
+	}
+	if _, err := a.requireSystemd(); err != nil {
+		return fmt.Errorf("missing VM prerequisite: %w", err)
+	}
+	return nil
 }
 
 // requireKVMGroup checks the account database, not the session's stale group

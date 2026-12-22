@@ -219,6 +219,13 @@ func (a *app) create(args []string) error {
 	var cached *cachedImage
 	if *distro != "" {
 		var err error
+		if _, _, _, err = parseSelector(*distro); err != nil {
+			return err
+		}
+		// Fail before any download when the VM this machine needs cannot launch.
+		if err = a.preflightCreate(*isolated); err != nil {
+			return err
+		}
 		if cached, err = a.imageClient().pullMachine(*distro, *offline); err != nil {
 			return err
 		}
@@ -247,6 +254,29 @@ func (a *app) create(args []string) error {
 	}
 	fmt.Fprintf(a.out, "Created %s from %s\n", name, m.BuildID)
 	return nil
+}
+
+// preflightCreate checks the VM launch prerequisites before create downloads
+// images, when creating the machine will need a launch: always for an isolated
+// machine, and for a shared one unless the shared VM is already running. It
+// only reads state; launchVM checks again at launch.
+func (a *app) preflightCreate(isolated bool) error {
+	if !isolated {
+		v, err := a.loadVM()
+		if err != nil {
+			return err
+		}
+		if v != nil {
+			state, err := a.vmState(v)
+			if err != nil {
+				return err
+			}
+			if state == "running" {
+				return nil
+			}
+		}
+	}
+	return a.requireLaunchPrerequisites()
 }
 
 func tier(isolated bool) string {
