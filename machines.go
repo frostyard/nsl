@@ -182,7 +182,7 @@ func (a *app) idleTimeout() (*int, error) {
 // create prepares a machine from a verified catalogue selection or a local
 // machine image.
 func (a *app) create(args []string) error {
-	usage := errors.New("usage: create NAME --distro DISTRO:RELEASE [--offline] [--isolated] [--default] [--user NAME] | create NAME --image FILE --digest sha256:HEX [--isolated] [--default] [--user NAME]")
+	usage := errors.New("usage: create NAME --distro DISTRO:RELEASE [--offline] [--isolated] [--default] [--user NAME] [--group NAME] | create NAME --image FILE --digest sha256:HEX [--isolated] [--default] [--user NAME] [--group NAME]")
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
@@ -196,8 +196,19 @@ func (a *app) create(args []string) error {
 	isolated := fs.Bool("isolated", false, "run the machine in its own VM without host access")
 	makeDefault := fs.Bool("default", false, "make this the default machine")
 	account := fs.String("user", a.user, "guest account name")
+	group := fs.String("group", a.group, "guest group name")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
+	}
+	groupSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "group" {
+			groupSet = true
+		}
+	})
+	groupName := *group
+	if !groupSet && !protocol.ValidAccount(groupName) && protocol.ValidAccount(*account) {
+		groupName = *account
 	}
 	switch {
 	case fs.NArg() != 0:
@@ -210,6 +221,8 @@ func (a *app) create(args []string) error {
 		return errors.New("--digest must be sha256: followed by 64 lowercase hex digits")
 	case !protocol.ValidAccount(*account):
 		return errors.New("--user must be a lowercase POSIX account name of at most 32 characters")
+	case !protocol.ValidAccount(groupName):
+		return errors.New("--group must be a lowercase POSIX account name of at most 32 characters")
 	case runtime.GOARCH != "amd64":
 		return errors.New("machines are x86-64 only")
 	}
@@ -252,7 +265,7 @@ func (a *app) create(args []string) error {
 		cached = &cachedImage{path: path, ref: blobRef{Digest: *digest, Size: st.Size()}}
 	}
 	hexDigest := strings.TrimPrefix(cached.ref.Digest, "sha256:")
-	m := &machineRecord{Schema: 1, Name: name, ID: randomID(), Tier: tier(*isolated), User: *account, Group: a.group, UID: a.uid, GID: a.gid,
+	m := &machineRecord{Schema: 1, Name: name, ID: randomID(), Tier: tier(*isolated), User: *account, Group: groupName, UID: a.uid, GID: a.gid,
 		Image: hexDigest, Created: time.Now().UTC().Format(time.RFC3339)}
 	request := &protocol.Image{Path: protocol.ImageShare + "/" + hexDigest + ".tar.zst", Digest: cached.ref.Digest, Size: cached.ref.Size, BuildID: cached.buildID}
 	if err := a.newMachine(m, protocol.Request{Op: "create", Image: request}, nil, 20*time.Minute, *makeDefault); err != nil {

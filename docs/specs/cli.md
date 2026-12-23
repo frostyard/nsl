@@ -10,7 +10,7 @@ Mechanisms: [lifecycle](../design/lifecycle.md). Related contracts: the [agent p
 | --- | --- |
 | `nsl [-m NAME]` | Login shell in NAME or the default machine, in the translated host directory or the guest home. |
 | `nsl run [-m NAME] [--root] [--cd PATH] [--host-files CODE:BEFORE:AFTER] COMMAND [ARGS...]` | Run argv in the machine. A PTY is used when stdin and stdout are terminals. Flags precede COMMAND; `--` ends them. `--host-files` translates the host files or URLs among ARGS to machine paths. |
-| `nsl create NAME --distro DISTRO:RELEASE [--offline] [--isolated] [--default] [--user NAME]` | Prepare a machine from a verified catalogue selection, and select the catalogue's VM image first when none is selected. `--image FILE --digest sha256:HEX` replaces `--distro` to select a local machine image. |
+| `nsl create NAME --distro DISTRO:RELEASE [--offline] [--isolated] [--default] [--user NAME] [--group NAME]` | Prepare a machine from a verified catalogue selection, and select the catalogue's VM image first when none is selected. `--image FILE --digest sha256:HEX` replaces `--distro` to select a local machine image. |
 | `nsl list [--json]` | Every nsl VM (the shared VM, and each isolated machine's) with its state, image and resources, any pending restart, and every owned machine with its state, image, trust tier and default marker. |
 | `nsl default NAME` | Make NAME the default machine. |
 | `nsl start NAME` | Start a machine, and its VM if needed, and wait for readiness. |
@@ -41,7 +41,7 @@ Guest commands installed by every machine image:
 | `nsl-open TARGET` | Open an `http`/`https` URL or a path under `/mnt/host` with the host's default handler. Also set as `BROWSER` and the `xdg-open` handler. |
 | `nsl-path [--host \| --guest] PATH` | Translate between host and guest paths using the `/mnt/host` prefix. |
 
-Machine names start with a lowercase ASCII letter, then lowercase letters, digits or interior hyphens, at most 24 characters. Flags follow the machine name. `--user` takes a POSIX account name: a lowercase letter or underscore, then lowercase letters, digits, underscores or hyphens, at most 32 characters. Machines and VMs are x86-64.
+Machine names start with a lowercase ASCII letter, then lowercase letters, digits or interior hyphens, at most 24 characters. Flags follow the machine name. `--user` and `--group` take a POSIX account name: a lowercase letter or underscore, then lowercase letters, digits, underscores or hyphens, at most 32 characters. Machines and VMs are x86-64.
 
 ## Rules
 
@@ -67,7 +67,7 @@ Machine names start with a lowercase ASCII letter, then lowercase letters, digit
 
 ### Account and execution
 
-- The guest account MUST use the host username unless `--user` overrides it, together with the host numeric UID and primary GID. Its home is `/home/USERNAME` on machine storage.
+- The guest account MUST use the host username unless `--user` overrides it, and the host primary group name unless `--group` overrides it, together with the host numeric UID and primary GID. Its home is `/home/USERNAME` on machine storage.
 - A username that conflicts with an existing guest account MUST fail creation clearly without changing that account.
 - The guest hostname MUST be the machine name.
 - Argv MUST be preserved literally. Binary streams, separate stdout/stderr, exit status and signals MUST survive execution. A command killed by signal N MUST exit 128+N.
