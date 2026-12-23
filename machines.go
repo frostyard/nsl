@@ -218,10 +218,16 @@ func (a *app) create(args []string) error {
 	}
 	var cached *cachedImage
 	if *distro != "" {
-		var err error
-		if _, _, _, err = parseSelector(*distro); err != nil {
+		if _, _, _, err := parseSelector(*distro); err != nil {
 			return err
 		}
+	}
+	// Read-only early check; newMachine repeats it under the lock and reserves the name.
+	if err := a.checkNameFree(name); err != nil {
+		return err
+	}
+	if *distro != "" {
+		var err error
 		// Fail before any download when the VM this machine needs cannot launch.
 		if err = a.preflightCreate(*isolated); err != nil {
 			return err
@@ -286,6 +292,17 @@ func tier(isolated bool) string {
 	return "shared"
 }
 
+// checkNameFree reads whether a machine record or an unfinished removal owns
+// the name. It takes no lock and fails closed on any Lstat result but absence.
+func (a *app) checkNameFree(name string) error {
+	for _, p := range []string{a.machinePath(name), a.removingPath(name)} {
+		if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%s exists or its removal is incomplete; see nsl list", name)
+		}
+	}
+	return nil
+}
+
 // newMachine reserves the name with an unprepared record, has the agent build
 // the machine, and makes it the default when there is none or when asked.
 func (a *app) newMachine(m *machineRecord, req protocol.Request, stdin io.Reader, timeout time.Duration, makeDefault bool) error {
@@ -293,11 +310,9 @@ func (a *app) newMachine(m *machineRecord, req protocol.Request, stdin io.Reader
 	if err != nil {
 		return err
 	}
-	for _, p := range []string{a.machinePath(m.Name), a.removingPath(m.Name)} {
-		if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
-			unlock(manager)
-			return fmt.Errorf("%s exists or its removal is incomplete; see nsl list", m.Name)
-		}
+	if err := a.checkNameFree(m.Name); err != nil {
+		unlock(manager)
+		return err
 	}
 	// The unprepared record reserves the name; remove cleans it up if we stop here.
 	err = a.saveMachine(m)

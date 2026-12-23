@@ -158,3 +158,127 @@ func TestCreateValidatesSelectorBeforePrerequisitesAndDownloads(t *testing.T) {
 		}
 	}
 }
+
+// occupy makes name owned by an active record, an unprepared one or an
+// unfinished removal.
+func occupy(t *testing.T, a *app, name, kind string) {
+	t.Helper()
+	if err := a.initMachines(); err != nil {
+		t.Fatal(err)
+	}
+	m := &machineRecord{Schema: 1, Name: name, ID: randomID(), Tier: "shared", User: "u", Group: "u", UID: a.uid, GID: a.gid, Image: strings.Repeat("a", 64), Prepared: kind == "active"}
+	if err := a.saveMachine(m); err != nil {
+		t.Fatal(err)
+	}
+	if kind == "removing" {
+		if err := os.Rename(a.machinePath(name), a.removingPath(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCreateRejectsAnOccupiedNameBeforeAnyImageWork(t *testing.T) {
+	inputs := map[string][]string{
+		"ordinary": {"--distro", "debian:13"},
+		"isolated": {"--distro", "debian:13", "--isolated"},
+		"offline":  {"--distro", "debian:13", "--offline"},
+		"local":    nil,
+	}
+	for input, extra := range inputs {
+		for _, kind := range []string{"active", "incomplete", "removing"} {
+			t.Run(input+"/"+kind, func(t *testing.T) {
+				d, c, runner := newDeliveryFixture(t)
+				a := c.app
+				extra := extra
+				if extra == nil {
+					extra = machineImage(t, "rootfs")
+				}
+				occupy(t, a, "dev", kind)
+				if err := a.setDefault("other"); err != nil {
+					t.Fatal(err)
+				}
+				record, _ := os.ReadFile(a.machinePath("dev"))
+				before := len(runner.calls)
+				images, _ := os.ReadDir(a.machineImages())
+				err := a.execute(append([]string{"create", "dev"}, extra...))
+				if err == nil || err.Error() != "dev exists or its removal is incomplete; see nsl list" {
+					t.Fatal(err)
+				}
+				if d.requests != 0 || len(runner.calls) != before || len(runner.requests) != 0 {
+					t.Fatalf("did work: %d registry requests, %d runner calls, %d agent requests", d.requests, len(runner.calls)-before, len(runner.requests))
+				}
+				if after, _ := os.ReadDir(a.machineImages()); len(after) != len(images) {
+					t.Fatal("cached an image:", after)
+				}
+				if kind != "removing" {
+					if now, _ := os.ReadFile(a.machinePath("dev")); string(now) != string(record) {
+						t.Fatal("changed the record")
+					}
+				}
+				if current, _ := a.defaultMachine(); current != "other" {
+					t.Fatal("changed the default:", current)
+				}
+			})
+		}
+	}
+}
+
+func TestCreateNameCheckKeepsValidationPrecedence(t *testing.T) {
+	d, c, runner := newDeliveryFixture(t)
+	a := c.app
+	occupy(t, a, "dev", "active")
+	breakHost(runner, "kvm")
+	// A bad selector is reported before the occupied name.
+	if err := a.execute([]string{"create", "dev", "--distro", "debian"}); err == nil || strings.Contains(err.Error(), "exists") {
+		t.Fatal(err)
+	}
+	// The occupied name is reported before the missing VM prerequisite.
+	if err := a.execute([]string{"create", "dev", "--distro", "debian:13"}); err == nil || strings.Contains(err.Error(), prerequisit) || !strings.Contains(err.Error(), "exists") {
+		t.Fatal(err)
+	}
+	if d.requests != 0 {
+		t.Fatal("made registry requests")
+	}
+}
+
+func TestCreateFreeNameStillSucceeds(t *testing.T) {
+	d, c, _ := newDeliveryFixture(t)
+	a := c.app
+	if err := a.execute([]string{"create", "dev", "--distro", "debian:13"}); err != nil {
+		t.Fatal(err)
+	}
+	if d.requests == 0 {
+		t.Fatal("did not fetch")
+	}
+	if m, err := a.machine("dev"); err != nil || !m.Prepared {
+		t.Fatal(m, err)
+	}
+}
+
+func TestCreateLateCollisionIsCaughtAtTheLockedCheck(t *testing.T) {
+	d, c, runner := newDeliveryFixture(t)
+	a := c.app
+	verify := c.verify
+	// Another process takes the name while create fetches, after the early check.
+	c.verify = func(b, sig []byte) error {
+		if _, err := os.Lstat(a.machinePath("dev")); errors.Is(err, os.ErrNotExist) {
+			occupy(t, a, "dev", "active")
+		}
+		return verify(b, sig)
+	}
+	err := a.execute([]string{"create", "dev", "--distro", "debian:13"})
+	if err == nil || err.Error() != "dev exists or its removal is incomplete; see nsl list" {
+		t.Fatal(err)
+	}
+	if d.requests == 0 {
+		t.Fatal("the early check should have passed and fetched")
+	}
+	for _, r := range runner.requests {
+		if r.Op == "create" {
+			t.Fatal("asked the agent to create over the winner")
+		}
+	}
+	if m, err := a.machine("dev"); err != nil || !m.Prepared || m.Image != strings.Repeat("a", 64) {
+		t.Fatal("changed the winner's record:", m, err)
+	}
+}
