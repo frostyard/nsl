@@ -596,7 +596,6 @@ func TestResizeGrowsTheStoppedDataDisk(t *testing.T) {
 	}
 }
 
-// A disk that matches neither the committed nor the pending capacity is refused and left as it is.
 func TestPendingGrowthRefusesAnUnexpectedDiskSize(t *testing.T) {
 	const target = defaultDataGiB + 64
 	for name, size := range map[string]int64{"larger than pending": target + 32, "between": target - 32} {

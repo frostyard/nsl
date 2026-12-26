@@ -57,7 +57,7 @@ func (f *fakeRunner) ran(prefix ...string) int {
 type fakeManager struct {
 	system       string
 	sessions     int
-	probe        func() error // answers Sessions' error, when set
+	probe        func() error
 	started      []unitSpec
 	code, status int32
 	discarded    int
@@ -373,7 +373,6 @@ func TestInterruptedRemoveResumes(t *testing.T) {
 			ta.addMachine(t, "debian", machineID)
 			ta.writeSettings("debian", "shared")
 			remove := request(t, protocol.Request{Op: "remove", Machine: "debian", ID: machineID})
-			// The first attempt stops at btrfs, having got as far as the case says.
 			ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error {
 				if tc.subvolumeGone {
 					os.RemoveAll(argv[len(argv)-1])
@@ -386,7 +385,6 @@ func TestInterruptedRemoveResumes(t *testing.T) {
 			if status := ta.serve(remove); status == 0 {
 				t.Fatal("reported an interrupted removal as done")
 			}
-			// Fail on a subvolume that is not there.
 			ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error {
 				if _, err := os.Lstat(argv[len(argv)-1]); err != nil {
 					return exitError(1)

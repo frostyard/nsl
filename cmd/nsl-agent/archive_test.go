@@ -14,16 +14,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// capNetRaw is a security.capability value granting cap_net_raw=ep, as ping
-// has: a revision 2 vfs_cap_data with the effective flag.
 const capNetRaw = "\x01\x00\x00\x02\x00\x20\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
 
-// userNamespace marks the test binary rerun as root of its own user namespace.
 const userNamespace = "NSL_TEST_USERNS"
 
-// roundTrip exports a machine whose file carries an extended attribute and
-// imports the archive as another, with the agent's own tar arguments, and
-// returns the imported file's attribute. btrfs and systemd-nspawn are faked.
 func roundTrip(t *testing.T, attribute, value string) string {
 	t.Helper()
 	ta := newTestAgent(t, "shared")
@@ -92,7 +86,6 @@ func roundTrip(t *testing.T, attribute, value string) string {
 	return string(got[:n])
 }
 
-// tarCall returns the arguments of the one tar run.
 func tarCall(t *testing.T, ta *testAgent) []string {
 	t.Helper()
 	var calls [][]string
@@ -107,7 +100,6 @@ func tarCall(t *testing.T, ta *testAgent) []string {
 	return calls[0]
 }
 
-// This compares both whole command lines.
 func TestArchiveTarArguments(t *testing.T) {
 	t.Run("export", func(t *testing.T) {
 		ta := exportAgent(t, nil, nil)
@@ -134,7 +126,6 @@ func TestArchiveTarArguments(t *testing.T) {
 	})
 }
 
-// Export and import keep extended attributes, file capabilities included.
 func TestExportImportKeepsExtendedAttributes(t *testing.T) {
 	t.Run("user", func(t *testing.T) {
 		if got := roundTrip(t, "user.nsl", "kept"); got != "kept" {
