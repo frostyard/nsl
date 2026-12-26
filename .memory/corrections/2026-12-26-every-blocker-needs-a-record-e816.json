@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "review",
+  "correction": "Belief: a blocking review point is closed once a test or a corrected text fixes it. Reality: AGENTS.md also wants 1 record file for each blocking point, those about comments and records included, in the change that fixes it",
+  "evidence": "Review of the nsl-agent test change before its pull request: the commit that fixed three blocking points added tests and no record, and the next fix, for a wrong comment and those missing records, again added none for the two points it closed",
+  "promoted_to": "AGENTS.md"
+}

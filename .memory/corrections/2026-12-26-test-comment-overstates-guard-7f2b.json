@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "tests",
+  "correction": "Belief: a test's comment may describe the protection the test is meant to give. Reality: a reader takes it as what is checked; say what the test compares, what it does not catch, and exactly which case needs privileges, and call unobserved CI behaviour expected, not fact",
+  "evidence": "Review of the comment on TestArchiveTarArguments before its pull request: it said the round trip below needs privileges that CI lacks, although only the capability case needs them, and that nothing may take a capability away again, although the test compares tar's arguments only",
+  "promoted_to": "AGENTS.md"
+}
