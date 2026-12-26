@@ -97,14 +97,10 @@ func TestIdleTimeoutZeroKeepsMachines(t *testing.T) {
 	}
 }
 
-// Idle stop is only for a machine with no sessions and no clients, so one that
-// cannot be asked keeps running (docs/specs/vm-image.md#machines). The machine
-// is asked once without its lock and again under it, and either may fail alone.
 func TestUnknownActivityKeepsMachines(t *testing.T) {
 	for name, breakIt := range map[string]func(*testAgent) error{
 		"sessions": func(*testAgent) error { return errors.New("bus timeout") },
-		// Sessions are asked first, so this read of the clients fails.
-		"clients": func(ta *testAgent) error { return os.Remove(ta.root + "/proc/net/unix") },
+		"clients":  func(ta *testAgent) error { return os.Remove(ta.root + "/proc/net/unix") },
 	} {
 		for check, underLock := range map[string]bool{"first check": false, "recheck under lock": true} {
 			t.Run(name+" "+check, func(t *testing.T) {

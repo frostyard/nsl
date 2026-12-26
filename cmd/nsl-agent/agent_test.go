@@ -360,8 +360,6 @@ func TestRemove(t *testing.T) {
 	}
 }
 
-// A removal that stops part way keeps the machine's record, so the same request
-// finishes it (docs/specs/cli.md: remove resumes after interruption).
 func TestInterruptedRemoveResumes(t *testing.T) {
 	for name, tc := range map[string]struct {
 		subvolumeGone, settingsGone bool
@@ -388,7 +386,7 @@ func TestInterruptedRemoveResumes(t *testing.T) {
 			if status := ta.serve(remove); status == 0 {
 				t.Fatal("reported an interrupted removal as done")
 			}
-			// Like btrfs, fail on a subvolume that is not there.
+			// Fail on a subvolume that is not there.
 			ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error {
 				if _, err := os.Lstat(argv[len(argv)-1]); err != nil {
 					return exitError(1)
@@ -410,7 +408,6 @@ func TestInterruptedRemoveResumes(t *testing.T) {
 func TestRemoveResumesAfterFailedSettingsCleanup(t *testing.T) {
 	ta := newTestAgent(t, "shared")
 	ta.addMachine(t, "debian", machineID)
-	// os.Remove refuses a directory that is not empty, even for root.
 	blocker := ta.root + settingsDir + "/debian.nspawn/blocker"
 	if err := os.MkdirAll(blocker, 0755); err != nil {
 		t.Fatal(err)

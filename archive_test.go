@@ -90,7 +90,6 @@ func TestExportWritesAPrivateArchive(t *testing.T) {
 	}
 }
 
-// An export that fails part way must not leave an archive that looks like a backup.
 func TestFailedExportLeavesNoArchive(t *testing.T) {
 	for name, failure := range map[string]error{
 		"connection lost": errors.New("connection lost"),
