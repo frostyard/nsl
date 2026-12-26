@@ -97,6 +97,48 @@ func TestIdleTimeoutZeroKeepsMachines(t *testing.T) {
 	}
 }
 
+func TestUnknownActivityKeepsMachines(t *testing.T) {
+	for name, breakIt := range map[string]func(*testAgent) error{
+		"sessions": func(*testAgent) error { return errors.New("bus timeout") },
+		"clients":  func(ta *testAgent) error { return os.Remove(ta.root + "/proc/net/unix") },
+	} {
+		for check, underLock := range map[string]bool{"first check": false, "recheck under lock": true} {
+			t.Run(name+" "+check, func(t *testing.T) {
+				ta, m, clock := idleAgent(t, "1")
+				clients, err := os.ReadFile(ta.root + "/proc/net/unix")
+				if err != nil {
+					t.Fatal(err)
+				}
+				broken := false
+				ta.sys.managers["debian"].probe = func() error {
+					os.WriteFile(ta.root+"/proc/net/unix", clients, 0644)
+					release, err := ta.lockMachine("debian", 0)
+					if err == nil {
+						release()
+					}
+					if (err != nil) != underLock {
+						return nil
+					}
+					broken = true
+					return breakIt(ta)
+				}
+				for range 3 {
+					if err := m.step(); err != nil {
+						t.Fatal(err)
+					}
+					*clock = clock.Add(2 * time.Minute)
+				}
+				if !broken {
+					t.Fatal("never reached the", check)
+				}
+				if ta.sys.units[unitOf("debian")] != "active" {
+					t.Fatal("stopped a machine whose activity is unknown")
+				}
+			})
+		}
+	}
+}
+
 func TestIdleVMPowersOff(t *testing.T) {
 	ta, m, clock := idleAgent(t, "0")
 	for _, name := range []string{"debian", "fedora"} {

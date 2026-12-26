@@ -90,6 +90,31 @@ func TestExportWritesAPrivateArchive(t *testing.T) {
 	}
 }
 
+func TestFailedExportLeavesNoArchive(t *testing.T) {
+	for name, failure := range map[string]error{
+		"connection lost": errors.New("connection lost"),
+		"agent failed":    &protocol.Error{Code: protocol.CodeFailed, Message: "archiving debian failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, f, _ := withMachine(t)
+			f.agent = func(req *protocol.Request, stdin io.Reader, stdout io.Writer) error {
+				if req.Op != "export" {
+					return nil
+				}
+				io.WriteString(stdout, exported)
+				return failure
+			}
+			dir := t.TempDir()
+			if err := a.execute([]string{"export", "debian", filepath.Join(dir, "debian.nsl")}); err == nil {
+				t.Fatal("reported a failed export as done")
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+				t.Fatal("left files after a failed export:", entries, err)
+			}
+		})
+	}
+}
+
 func TestImportUsesTheArchiveAndNotItsTier(t *testing.T) {
 	a, f, _ := withMachine(t)
 	path := exportTo(t, a, f)

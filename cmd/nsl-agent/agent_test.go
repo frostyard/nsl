@@ -57,13 +57,19 @@ func (f *fakeRunner) ran(prefix ...string) int {
 type fakeManager struct {
 	system       string
 	sessions     int
+	probe        func() error
 	started      []unitSpec
 	code, status int32
 	discarded    int
 }
 
 func (m *fakeManager) SystemState() (string, error) { return m.system, nil }
-func (m *fakeManager) Sessions() (int, error)       { return m.sessions, nil }
+func (m *fakeManager) Sessions() (int, error) {
+	if m.probe != nil {
+		return m.sessions, m.probe()
+	}
+	return m.sessions, nil
+}
 func (m *fakeManager) Start(unit string, spec unitSpec) error {
 	if !strings.HasPrefix(unit, "nsl-run-") || !strings.HasSuffix(unit, ".service") {
 		return errors.New("unexpected unit name " + unit)
@@ -350,6 +356,76 @@ func TestRemove(t *testing.T) {
 	for _, p := range []string{recordsDir + "/debian.json", settingsDir + "/debian.nspawn"} {
 		if _, err := os.Stat(ta.root + p); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal(p, err)
+		}
+	}
+}
+
+func TestInterruptedRemoveResumes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		subvolumeGone, settingsGone bool
+	}{
+		"subvolume delete refused": {},
+		"after the subvolume":      {subvolumeGone: true},
+		"after the settings":       {subvolumeGone: true, settingsGone: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ta := newTestAgent(t, "shared")
+			ta.addMachine(t, "debian", machineID)
+			ta.writeSettings("debian", "shared")
+			remove := request(t, protocol.Request{Op: "remove", Machine: "debian", ID: machineID})
+			ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error {
+				if tc.subvolumeGone {
+					os.RemoveAll(argv[len(argv)-1])
+				}
+				if tc.settingsGone {
+					os.Remove(ta.root + settingsDir + "/debian.nspawn")
+				}
+				return exitError(1)
+			}
+			if status := ta.serve(remove); status == 0 {
+				t.Fatal("reported an interrupted removal as done")
+			}
+			ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error {
+				if _, err := os.Lstat(argv[len(argv)-1]); err != nil {
+					return exitError(1)
+				}
+				return os.RemoveAll(argv[len(argv)-1])
+			}
+			if status := ta.serve(remove); status != 0 {
+				t.Fatal("cannot resume the removal:", ta.errors())
+			}
+			for _, p := range []string{machinesDir + "/debian", recordsDir + "/debian.json", settingsDir + "/debian.nspawn"} {
+				if _, err := os.Lstat(ta.root + p); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal(p, "remains:", err)
+				}
+			}
+		})
+	}
+}
+
+func TestRemoveResumesAfterFailedSettingsCleanup(t *testing.T) {
+	ta := newTestAgent(t, "shared")
+	ta.addMachine(t, "debian", machineID)
+	blocker := ta.root + settingsDir + "/debian.nspawn/blocker"
+	if err := os.MkdirAll(blocker, 0755); err != nil {
+		t.Fatal(err)
+	}
+	ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error {
+		return os.RemoveAll(argv[len(argv)-1])
+	}
+	remove := request(t, protocol.Request{Op: "remove", Machine: "debian", ID: machineID})
+	if status := ta.serve(remove); status == 0 {
+		t.Fatal("reported a failed settings cleanup as done")
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if status := ta.serve(remove); status != 0 {
+		t.Fatal("cannot resume the removal:", ta.errors())
+	}
+	for _, p := range []string{machinesDir + "/debian", recordsDir + "/debian.json", settingsDir + "/debian.nspawn"} {
+		if _, err := os.Lstat(ta.root + p); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(p, "remains:", err)
 		}
 	}
 }
