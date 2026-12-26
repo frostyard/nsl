@@ -107,10 +107,13 @@ func tarCall(t *testing.T, ta *testAgent) []string {
 	return calls[0]
 }
 
-// File capabilities survive only if tar is asked for every extended attribute
-// and nothing takes one away again, an added --xattrs-exclude included. The
-// round trip below needs privileges that CI lacks, so this compares the whole
-// command lines and needs none.
+// Export and import keep file capabilities only with the right tar arguments:
+// without --xattrs-include=*, GNU tar extracts just the user.* attributes. This
+// compares both whole command lines, so any change to them fails, an added
+// --xattrs-exclude included, and it needs no privileges. It guards the
+// arguments only, not what tar does with them or a later step that takes a
+// capability away. The round trip below checks a restored capability, where the
+// host lets it set one; its user.* case needs no such privilege.
 func TestArchiveTarArguments(t *testing.T) {
 	t.Run("export", func(t *testing.T) {
 		ta := exportAgent(t, nil, nil)
@@ -146,8 +149,8 @@ func TestExportImportKeepsExtendedAttributes(t *testing.T) {
 		}
 	})
 	// Setting a capability needs root, here root of a new user namespace.
-	// Ubuntu's AppArmor denies that by default, as on CI's runners, so
-	// TestArchiveTarArguments guards the capability there.
+	// Ubuntu's AppArmor restricts that by default, so this is expected to skip
+	// on CI's runners, where only TestArchiveTarArguments guards the arguments.
 	t.Run("capability", func(t *testing.T) {
 		if os.Getenv(userNamespace) != "" {
 			if got := roundTrip(t, "security.capability", capNetRaw); got != capNetRaw {

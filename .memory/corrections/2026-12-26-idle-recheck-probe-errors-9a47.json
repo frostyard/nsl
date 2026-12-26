@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "tests",
+  "correction": "Belief: a probe that always returns an error tests how idle stop treats unknown activity. Reality: idle stop asks once without the machine's lock and again under it, and the first error ends the check before the recheck; fail each of the two asks on its own and assert that the failing one was reached",
+  "evidence": "Review of TestUnknownActivityKeepsMachines before its pull request: its session and client errors were set for the whole test, so the recheck under lock never saw one",
+  "promoted_to": ""
+}
