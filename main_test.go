@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -592,6 +593,45 @@ func TestResizeGrowsTheStoppedDataDisk(t *testing.T) {
 	}
 	if v, _ = a.loadVM(); v.DataGiB != 256 || v.ResizeTarget != 0 {
 		t.Fatalf("%+v", v)
+	}
+}
+
+// A disk that matches neither the committed nor the pending capacity is refused
+// and left as it is: finishing a growth must never shrink it (docs/specs/cli.md).
+func TestPendingGrowthRefusesAnUnexpectedDiskSize(t *testing.T) {
+	const target = defaultDataGiB + 64
+	for name, size := range map[string]int64{"larger than pending": target + 32, "between": target - 32} {
+		for command, finish := range map[string]func(*app) error{
+			"resize":  func(a *app) error { return a.resize([]string{"--disk", strconv.Itoa(target)}) },
+			"recover": func(a *app) error { return a.recover(nil) },
+		} {
+			t.Run(name+" "+command, func(t *testing.T) {
+				a, f, _ := startedVM(t)
+				a.shutdown()
+				v, err := a.loadVM()
+				if err != nil {
+					t.Fatal(err)
+				}
+				v.ResizeTarget = target
+				if err = a.saveVM(v); err != nil {
+					t.Fatal(err)
+				}
+				disk := filepath.Join(v.dir, "data.raw")
+				if err = os.Truncate(disk, size*gib); err != nil {
+					t.Fatal(err)
+				}
+				f.vm = v
+				if err = finish(a); err == nil {
+					t.Error("accepted a disk of an unexpected size")
+				}
+				if got, err := diskGiB(disk); err != nil || int64(got) != size {
+					t.Error("changed the disk to", got, err)
+				}
+				if v, err = a.loadVM(); err != nil || v.DataGiB != defaultDataGiB || v.ResizeTarget != target {
+					t.Error("changed the record:", v, err)
+				}
+			})
+		}
 	}
 }
 

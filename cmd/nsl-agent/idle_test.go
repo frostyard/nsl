@@ -97,6 +97,29 @@ func TestIdleTimeoutZeroKeepsMachines(t *testing.T) {
 	}
 }
 
+// Idle stop is only for a machine with no sessions and no clients, so one that
+// cannot be asked keeps running (docs/specs/vm-image.md#machines).
+func TestUnknownActivityKeepsMachines(t *testing.T) {
+	for name, breakIt := range map[string]func(*testAgent){
+		"sessions": func(ta *testAgent) { ta.sys.managers["debian"].sessionsErr = errors.New("bus timeout") },
+		"clients":  func(ta *testAgent) { os.Remove(ta.root + "/proc/net/unix") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ta, m, clock := idleAgent(t, "1")
+			breakIt(ta)
+			for range 3 {
+				if err := m.step(); err != nil {
+					t.Fatal(err)
+				}
+				*clock = clock.Add(2 * time.Minute)
+			}
+			if ta.sys.units[unitOf("debian")] != "active" {
+				t.Fatal("stopped a machine whose activity is unknown")
+			}
+		})
+	}
+}
+
 func TestIdleVMPowersOff(t *testing.T) {
 	ta, m, clock := idleAgent(t, "0")
 	for _, name := range []string{"debian", "fedora"} {

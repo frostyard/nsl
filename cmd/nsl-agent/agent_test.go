@@ -57,13 +57,14 @@ func (f *fakeRunner) ran(prefix ...string) int {
 type fakeManager struct {
 	system       string
 	sessions     int
+	sessionsErr  error
 	started      []unitSpec
 	code, status int32
 	discarded    int
 }
 
 func (m *fakeManager) SystemState() (string, error) { return m.system, nil }
-func (m *fakeManager) Sessions() (int, error)       { return m.sessions, nil }
+func (m *fakeManager) Sessions() (int, error)       { return m.sessions, m.sessionsErr }
 func (m *fakeManager) Start(unit string, spec unitSpec) error {
 	if !strings.HasPrefix(unit, "nsl-run-") || !strings.HasSuffix(unit, ".service") {
 		return errors.New("unexpected unit name " + unit)
@@ -350,6 +351,28 @@ func TestRemove(t *testing.T) {
 	for _, p := range []string{recordsDir + "/debian.json", settingsDir + "/debian.nspawn"} {
 		if _, err := os.Stat(ta.root + p); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal(p, err)
+		}
+	}
+}
+
+// A removal that stops part way keeps the machine's record, so the same request
+// finishes it (docs/specs/cli.md: remove resumes after interruption).
+func TestInterruptedRemoveResumes(t *testing.T) {
+	ta := newTestAgent(t, "shared")
+	ta.addMachine(t, "debian", machineID)
+	ta.writeSettings("debian", "shared")
+	remove := request(t, protocol.Request{Op: "remove", Machine: "debian", ID: machineID})
+	ta.r.handler = func([]string, io.Reader, io.Writer) error { return exitError(1) }
+	if status := ta.serve(remove); status == 0 {
+		t.Fatal("reported removal although the subvolume remains")
+	}
+	ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error { return os.RemoveAll(argv[len(argv)-1]) }
+	if status := ta.serve(remove); status != 0 {
+		t.Fatal("cannot resume the removal:", ta.errors())
+	}
+	for _, p := range []string{machinesDir + "/debian", recordsDir + "/debian.json", settingsDir + "/debian.nspawn"} {
+		if _, err := os.Stat(ta.root + p); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(p, "remains:", err)
 		}
 	}
 }
@@ -730,6 +753,13 @@ func TestImport(t *testing.T) {
 	}
 	if ta.r.ran("systemd-nspawn") != 1 {
 		t.Fatal("changed the archive's accounts:", ta.r.calls)
+	}
+	// TestExportImportKeepsExtendedAttributes needs a user namespace for
+	// capabilities and skips without one; this holds the argument everywhere.
+	for _, c := range ta.r.calls {
+		if c[0] == "tar" && !strings.Contains(strings.Join(c, " "), "--xattrs --xattrs-include=*") {
+			t.Fatal(c)
+		}
 	}
 	if r, err := ta.loadRecord("copy"); err != nil || r.ID != machineID || r.BuildID != "nsl-machine-debian-trixie-x86-64-r1" {
 		t.Fatal(err, r)
