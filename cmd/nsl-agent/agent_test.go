@@ -407,6 +407,34 @@ func TestInterruptedRemoveResumes(t *testing.T) {
 	}
 }
 
+func TestRemoveResumesAfterFailedSettingsCleanup(t *testing.T) {
+	ta := newTestAgent(t, "shared")
+	ta.addMachine(t, "debian", machineID)
+	// os.Remove refuses a directory that is not empty, even for root.
+	blocker := ta.root + settingsDir + "/debian.nspawn/blocker"
+	if err := os.MkdirAll(blocker, 0755); err != nil {
+		t.Fatal(err)
+	}
+	ta.r.handler = func(argv []string, _ io.Reader, _ io.Writer) error {
+		return os.RemoveAll(argv[len(argv)-1])
+	}
+	remove := request(t, protocol.Request{Op: "remove", Machine: "debian", ID: machineID})
+	if status := ta.serve(remove); status == 0 {
+		t.Fatal("reported a failed settings cleanup as done")
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if status := ta.serve(remove); status != 0 {
+		t.Fatal("cannot resume the removal:", ta.errors())
+	}
+	for _, p := range []string{machinesDir + "/debian", recordsDir + "/debian.json", settingsDir + "/debian.nspawn"} {
+		if _, err := os.Lstat(ta.root + p); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(p, "remains:", err)
+		}
+	}
+}
+
 type entry struct {
 	name, link string
 	kind       byte
