@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -91,6 +92,51 @@ func roundTrip(t *testing.T, attribute, value string) string {
 	return string(got[:n])
 }
 
+// tarCall returns the arguments of the one tar run.
+func tarCall(t *testing.T, ta *testAgent) []string {
+	t.Helper()
+	var calls [][]string
+	for _, c := range ta.r.calls {
+		if c[0] == "tar" {
+			calls = append(calls, c)
+		}
+	}
+	if len(calls) != 1 {
+		t.Fatal("want one tar run:", ta.r.calls)
+	}
+	return calls[0]
+}
+
+// File capabilities survive only if tar is asked for every extended attribute
+// and nothing takes one away again, an added --xattrs-exclude included. The
+// round trip below needs privileges that CI lacks, so this compares the whole
+// command lines and needs none.
+func TestArchiveTarArguments(t *testing.T) {
+	t.Run("export", func(t *testing.T) {
+		ta := exportAgent(t, nil, nil)
+		if status := ta.serve(request(t, protocol.Request{Op: "export", Machine: "debian", ID: machineID})); status != 0 {
+			t.Fatal(ta.errors())
+		}
+		want := []string{"tar", "--create", "--file=-", "--directory", ta.root + machinesDir + "/debian",
+			"--format=posix", "--numeric-owner", "--xattrs", "--xattrs-include=*", "--acls", "."}
+		if got := tarCall(t, ta); !slices.Equal(got, want) {
+			t.Fatal(got)
+		}
+	})
+	t.Run("import", func(t *testing.T) {
+		ta, req := importAgent(t, archivedRootfs())
+		if status := ta.serve(request(t, req)); status != 0 {
+			t.Fatal(ta.errors())
+		}
+		staging := ta.root + machinesDir + "/.nsl-create-" + req.ID
+		want := []string{"tar", "--extract", "--zstd", "--file", staging + ".tar.zst", "--directory", staging,
+			"--numeric-owner", "--same-owner", "--same-permissions", "--xattrs", "--xattrs-include=*", "--acls"}
+		if got := tarCall(t, ta); !slices.Equal(got, want) {
+			t.Fatal(got)
+		}
+	})
+}
+
 // Export and import keep extended attributes, file capabilities included
 // (docs/specs/cli.md#export-and-import).
 func TestExportImportKeepsExtendedAttributes(t *testing.T) {
@@ -100,6 +146,8 @@ func TestExportImportKeepsExtendedAttributes(t *testing.T) {
 		}
 	})
 	// Setting a capability needs root, here root of a new user namespace.
+	// Ubuntu's AppArmor denies that by default, as on CI's runners, so
+	// TestArchiveTarArguments guards the capability there.
 	t.Run("capability", func(t *testing.T) {
 		if os.Getenv(userNamespace) != "" {
 			if got := roundTrip(t, "security.capability", capNetRaw); got != capNetRaw {
