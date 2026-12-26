@@ -107,9 +107,8 @@ func tarCall(t *testing.T, ta *testAgent) []string {
 	return calls[0]
 }
 
-// Export and import keep file capabilities only with the right tar arguments:
-// without --xattrs-include=*, GNU tar extracts just the user.* attributes. This
-// compares both whole command lines, so any change to them fails, an added
+// Export and import keep file capabilities only with the right tar arguments.
+// This compares both whole command lines, so any change to them fails, an added
 // --xattrs-exclude included, and it needs no privileges. It guards the
 // arguments only, not what tar does with them or a later step that takes a
 // capability away. The round trip below checks a restored capability, where the

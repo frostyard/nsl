@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-26",
-  "scope": "tests",
-  "correction": "Belief: a test that fails a removal once and runs it again shows that an interrupted removal resumes. Reality: a fake that fails before it deletes anything leaves everything in place, so the retry repeats a first attempt; make the fake do part of the work before it fails, for each point where the removal can stop, and make the retry's fake fail on what is already gone",
-  "evidence": "Review of TestInterruptedRemoveResumes before its pull request: its fake btrfs returned an error without deleting, so no retry ever ran with the subvolume or the settings file already removed",
-  "promoted_to": ""
-}

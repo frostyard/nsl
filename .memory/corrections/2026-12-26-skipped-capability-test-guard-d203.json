@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-26",
-  "scope": "tests",
-  "correction": "Belief: a test that passes in make ci guards its behaviour there. Reality: a test that needs privileges the host denies skips, and go test without -v does not show the skip; what CI must hold also needs a test that needs no privileges",
-  "evidence": "Review of the capability round trip in TestExportImportKeepsExtendedAttributes before its pull request: it skips where unprivileged user namespaces are restricted, as expected on CI's Ubuntu runners (not observed in a CI run), and the argument check left for that case covered only import and allowed an added --xattrs-exclude; TestArchiveTarArguments now compares both whole tar command lines",
-  "promoted_to": ""
-}
