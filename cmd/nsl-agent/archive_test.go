@@ -99,8 +99,9 @@ func roundTrip(t *testing.T, attribute, value string) string {
 // A machine may hold files with the names of OCI whiteouts, such as in a
 // rootless container store. In its archive they are ordinary files.
 func TestExportImportKeepsWhiteoutNames(t *testing.T) {
-	// Import rewrites etc/hosts, so only its content must stay.
-	const hosts = "127.0.1.1\tcopy\n"
+	// Import rewrites etc/hosts, so only its content must stay. It would write
+	// the line for copy by itself; the sentinel shows the file was kept.
+	const hosts = "192.0.2.1\tsentinel\n127.0.1.1\tcopy\n"
 	paths := []string{"etc/.wh.hosts", "etc/.wh.dir", "etc/.wh.dir/.wh.inside", "etc/.wh.dir/plain", "etc/.wh..wh..opq"}
 	source, copied := exportImport(t, func(source string) {
 		if err := os.WriteFile(source+"/etc/hosts", []byte(hosts), 0644); err != nil {
