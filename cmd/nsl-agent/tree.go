@@ -155,9 +155,13 @@ func entryName(name string) (string, error) {
 
 // validateRootfs refuses a compressed root filesystem that could write outside
 // its tree or that has more than one interpretation, before anything is
-// extracted. Machine archives may hold device nodes, such as overlay whiteouts
-// from rootless containers; machine images may not.
-func validateRootfs(archive string, limit int64, devices bool) error {
+// extracted. A machine archive may hold what a machine holds, including device
+// nodes, such as overlay whiteouts from rootless containers, and entries named
+// ".wh.*". A machine image may list neither a device node nor an entry whose own
+// name, the last element of its path, starts with ".wh.". Its parents are not
+// checked: for an entry below a ".wh.*" directory that the image does not list,
+// tar makes that directory.
+func validateRootfs(archive string, limit int64, machineArchive bool) error {
 	f, err := os.Open(archive)
 	if err != nil {
 		return err
@@ -168,12 +172,12 @@ func validateRootfs(archive string, limit int64, devices bool) error {
 		return err
 	}
 	defer dec.Close()
-	return validateTar(dec, limit, devices)
+	return validateTar(dec, limit, machineArchive)
 }
 
 // validateTar reads an uncompressed root filesystem tar to its end, including
 // every file's content, so a caller can tee the stream elsewhere.
-func validateTar(input io.Reader, limit int64, devices bool) error {
+func validateTar(input io.Reader, limit int64, machineArchive bool) error {
 	stream := &io.LimitedReader{R: input, N: limit + 1}
 	r := tar.NewReader(stream)
 	seen := map[string]bool{}
@@ -198,7 +202,9 @@ func validateTar(input io.Reader, limit int64, devices bool) error {
 			return invalid("duplicate entry %q", name)
 		}
 		seen[name] = true
-		if strings.HasPrefix(path.Base(name), ".wh.") {
+		// An OCI whiteout means something only in an image's layers; tar extracts
+		// these names as ordinary files and directories.
+		if !machineArchive && strings.HasPrefix(path.Base(name), ".wh.") {
 			return invalid("OCI whiteout %q", name)
 		}
 		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
@@ -212,7 +218,7 @@ func validateTar(input io.Reader, limit int64, devices bool) error {
 			if name == "." {
 				return invalid("the root is not a directory")
 			}
-			if !devices && (h.Typeflag == tar.TypeChar || h.Typeflag == tar.TypeBlock) {
+			if !machineArchive && (h.Typeflag == tar.TypeChar || h.Typeflag == tar.TypeBlock) {
 				return invalid("device node %q in a machine image", name)
 			}
 			files[name] = true

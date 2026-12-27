@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "cmd/nsl-agent",
+  "correction": "Belief: refusing entries named .wh.* keeps such names out of an extracted machine image. Reality: only each listed entry's own name is checked, and tar creates a .wh.* directory for a child entry when the image omits the directory's entry",
+  "evidence": "cross-review (Sol) of head 40d3d40, finding 2: a create test produced a .wh.* directory",
+  "promoted_to": "AGENTS.md"
+}

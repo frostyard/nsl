@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "cmd/nsl-agent",
+  "correction": "Belief: a test of the validator with the image rule shows that create refuses an image whiteout. Reality: it does not show which rule create asks for; when one check differs between images and archives, test the refusal through the create request",
+  "evidence": "cross-review (Sol) of head 40d3d40, finding 1: the agent tests passed with image validation forced to the archive rule",
+  "promoted_to": "cmd/nsl-agent/agent_test.go"
+}
