@@ -529,7 +529,7 @@ func TestValidateRootfs(t *testing.T) {
 	if err := check("garbage", []byte("not zstd"), 1<<20); err == nil {
 		t.Fatal("accepted garbage")
 	}
-	// A machine image refuses every name of an OCI whiteout.
+	// A machine image refuses an entry whose own name is that of an OCI whiteout.
 	for _, extra := range whiteoutNames() {
 		if path.Base(extra.name) == "plain" {
 			continue // only its directory has such a name
@@ -738,6 +738,7 @@ func TestCreateFailuresLeaveNothing(t *testing.T) {
 		"digest":      {goodRootfs(), func(ta *testAgent, r *protocol.Request) { os.WriteFile(ta.root+r.Image.Path, []byte("tampered"), 0644) }, "does not match its verified digest"},
 		"size":        {goodRootfs(), func(ta *testAgent, r *protocol.Request) { r.Image.Size-- }, "does not match"},
 		"traversal":   {append(goodRootfs(), entry{name: "../x", kind: tar.TypeReg}), nil, "leaves the tree"},
+		"whiteout":    {append(goodRootfs(), entry{name: "./etc/.wh.hosts", kind: tar.TypeReg}), nil, "OCI whiteout"},
 		"descriptor":  {goodRootfs()[:7], nil, "not an nsl machine image"},
 		"other build": {goodRootfs(), func(ta *testAgent, r *protocol.Request) { r.Image.BuildID = "nsl-machine-fedora-44-x86-64-r1" }, "not the selected"},
 		"account": {goodRootfs(), func(ta *testAgent, r *protocol.Request) {

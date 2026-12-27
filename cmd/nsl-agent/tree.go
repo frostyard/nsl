@@ -155,9 +155,12 @@ func entryName(name string) (string, error) {
 
 // validateRootfs refuses a compressed root filesystem that could write outside
 // its tree or that has more than one interpretation, before anything is
-// extracted. A machine archive may hold what a machine holds: device nodes, such
-// as overlay whiteouts from rootless containers, and names that start with
-// ".wh.". A machine image may hold neither.
+// extracted. A machine archive may hold what a machine holds, including device
+// nodes, such as overlay whiteouts from rootless containers, and entries named
+// ".wh.*". A machine image may list neither a device node nor an entry whose own
+// name, the last element of its path, starts with ".wh.". Its parents are not
+// checked: for an entry below a ".wh.*" directory that the image does not list,
+// tar makes that directory.
 func validateRootfs(archive string, limit int64, machineArchive bool) error {
 	f, err := os.Open(archive)
 	if err != nil {
@@ -199,8 +202,8 @@ func validateTar(input io.Reader, limit int64, machineArchive bool) error {
 			return invalid("duplicate entry %q", name)
 		}
 		seen[name] = true
-		// Only an image's layers have whiteouts; tar extracts these names as
-		// ordinary files and directories.
+		// An OCI whiteout means something only in an image's layers; tar extracts
+		// these names as ordinary files and directories.
 		if !machineArchive && strings.HasPrefix(path.Base(name), ".wh.") {
 			return invalid("OCI whiteout %q", name)
 		}
