@@ -18,7 +18,9 @@ const capNetRaw = "\x01\x00\x00\x02\x00\x20\x00\x00\x00\x00\x00\x00\x00\x00\x00\
 
 const userNamespace = "NSL_TEST_USERNS"
 
-func roundTrip(t *testing.T, attribute, value string) string {
+// exportImport fills a machine's tree with prepare, exports the machine and
+// imports the archive as another one with the real tar. It returns both trees.
+func exportImport(t *testing.T, prepare func(source string)) (string, string) {
 	t.Helper()
 	ta := newTestAgent(t, "shared")
 	ta.addMachine(t, "debian", machineID)
@@ -36,9 +38,7 @@ func roundTrip(t *testing.T, attribute, value string) string {
 	if err := os.WriteFile(source+"/usr/bin/ping", []byte("ping"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.Setxattr(source+"/usr/bin/ping", attribute, []byte(value), 0); err != nil {
-		t.Skip("cannot set "+attribute+":", err)
-	}
+	prepare(source)
 	ta.r.handler = func(argv []string, stdin io.Reader, stdout io.Writer) error {
 		switch {
 		case argv[0] == "tar":
@@ -78,12 +78,89 @@ func roundTrip(t *testing.T, attribute, value string) string {
 		Rootfs:  &protocol.Rootfs{Digest: "sha256:" + hashHex(archive), Size: int64(len(archive)), BuildID: build}})); status != 0 {
 		t.Fatal(ta.errors())
 	}
+	return source, ta.root + machinesDir + "/copy"
+}
+
+func roundTrip(t *testing.T, attribute, value string) string {
+	t.Helper()
+	_, copied := exportImport(t, func(source string) {
+		if err := unix.Setxattr(source+"/usr/bin/ping", attribute, []byte(value), 0); err != nil {
+			t.Skip("cannot set "+attribute+":", err)
+		}
+	})
 	got := make([]byte, 64)
-	n, err := unix.Getxattr(ta.root+machinesDir+"/copy/usr/bin/ping", attribute, got)
+	n, err := unix.Getxattr(copied+"/usr/bin/ping", attribute, got)
 	if err != nil {
 		t.Fatal("lost "+attribute+":", err)
 	}
 	return string(got[:n])
+}
+
+// A machine may hold files with the names of OCI whiteouts, such as in a
+// rootless container store. In its archive they are ordinary files.
+func TestExportImportKeepsWhiteoutNames(t *testing.T) {
+	// Import rewrites etc/hosts, so only its content must stay.
+	const hosts = "127.0.1.1\tcopy\n"
+	paths := []string{"etc/.wh.hosts", "etc/.wh.dir", "etc/.wh.dir/.wh.inside", "etc/.wh.dir/plain", "etc/.wh..wh..opq"}
+	source, copied := exportImport(t, func(source string) {
+		if err := os.WriteFile(source+"/etc/hosts", []byte(hosts), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(source+"/etc/.wh.dir", 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range paths {
+			full := source + "/" + p
+			mode := os.FileMode(0750)
+			if p != "etc/.wh.dir" {
+				mode = 0640
+				if err := os.WriteFile(full, []byte("content of "+p+"\n"), mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Chmod(full, mode); err != nil {
+				t.Fatal(err)
+			}
+			// Only root can give a file away; see the owners in a user namespace.
+			if os.Geteuid() == 0 {
+				if err := os.Chown(full, 1234, 2345); err != nil && !errors.Is(err, unix.EINVAL) {
+					t.Fatal(err)
+				}
+			}
+			if err := unix.Setxattr(full, "user.nsl", []byte(p), 0); err != nil && !errors.Is(err, unix.ENOTSUP) {
+				t.Fatal(err)
+			}
+		}
+	})
+	if b, err := os.ReadFile(copied + "/etc/hosts"); err != nil || string(b) != hosts {
+		t.Fatalf("etc/hosts: %q %v", b, err)
+	}
+	for _, p := range paths {
+		var want, got unix.Stat_t
+		if err := unix.Lstat(source+"/"+p, &want); err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Lstat(copied+"/"+p, &got); err != nil {
+			t.Fatal("lost "+p+":", err)
+		}
+		if got.Mode != want.Mode || got.Uid != want.Uid || got.Gid != want.Gid {
+			t.Fatalf("%s: mode %o owner %d:%d, want %o %d:%d", p, got.Mode, got.Uid, got.Gid, want.Mode, want.Uid, want.Gid)
+		}
+		if want.Mode&unix.S_IFMT == unix.S_IFREG {
+			a, _ := os.ReadFile(source + "/" + p)
+			b, err := os.ReadFile(copied + "/" + p)
+			if err != nil || string(a) != string(b) {
+				t.Fatalf("%s: %q %v", p, b, err)
+			}
+		}
+		attribute, copiedAttribute := make([]byte, 64), make([]byte, 64)
+		if n, err := unix.Getxattr(source+"/"+p, "user.nsl", attribute); err == nil {
+			m, err := unix.Getxattr(copied+"/"+p, "user.nsl", copiedAttribute)
+			if err != nil || string(copiedAttribute[:m]) != string(attribute[:n]) {
+				t.Fatal("lost the attribute of "+p+":", err)
+			}
+		}
+	}
 }
 
 func tarCall(t *testing.T, ta *testAgent) []string {

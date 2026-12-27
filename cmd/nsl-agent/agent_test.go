@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -528,11 +529,43 @@ func TestValidateRootfs(t *testing.T) {
 	if err := check("garbage", []byte("not zstd"), 1<<20); err == nil {
 		t.Fatal("accepted garbage")
 	}
-	// Archives of a machine may hold device nodes, such as overlay whiteouts.
+	// A machine image refuses every name of an OCI whiteout.
+	for _, extra := range whiteoutNames() {
+		if path.Base(extra.name) == "plain" {
+			continue // only its directory has such a name
+		}
+		err := check("image-whiteout", rootfs(t, append(goodRootfs(), extra), nil), 1<<20)
+		if err == nil || !strings.Contains(err.Error(), "OCI whiteout") {
+			t.Fatalf("%s: %v", extra.name, err)
+		}
+	}
+	// Archives of a machine may hold device nodes, such as overlay whiteouts,
+	// and files and directories with the names of OCI whiteouts.
 	p := filepath.Join(dir, "archive")
-	os.WriteFile(p, rootfs(t, append(goodRootfs(), entry{name: "./var/whiteout", kind: tar.TypeChar}), nil), 0600)
+	entries := append(goodRootfs(), entry{name: "./var/whiteout", kind: tar.TypeChar})
+	os.WriteFile(p, rootfs(t, append(entries, whiteoutNames()...), nil), 0600)
 	if err := validateRootfs(p, 1<<20, true); err != nil {
 		t.Fatal(err)
+	}
+	// The other checks still apply to such a name in an archive.
+	for name, extra := range map[string][]entry{
+		"duplicate":     {{name: "etc/.wh.hosts", kind: tar.TypeReg}, {name: "./etc/.wh.hosts", kind: tar.TypeReg}},
+		"dotdot":        {{name: "../.wh.hosts", kind: tar.TypeReg}},
+		"below symlink": {{name: "./etc/resolv.conf/.wh.x", kind: tar.TypeReg}},
+	} {
+		os.WriteFile(p, rootfs(t, append(goodRootfs(), extra...), nil), 0600)
+		if err := validateRootfs(p, 1<<20, true); err == nil || !strings.HasPrefix(err.(*protocol.Error).Message, "invalid root filesystem") {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+func whiteoutNames() []entry {
+	return []entry{
+		{name: "./etc/.wh.hosts", kind: tar.TypeReg, body: "kept"},
+		{name: "./etc/.wh.dir/", kind: tar.TypeDir},
+		{name: "./etc/.wh.dir/plain", kind: tar.TypeReg},
+		{name: "./etc/.wh..wh..opq", kind: tar.TypeReg},
 	}
 }
 
