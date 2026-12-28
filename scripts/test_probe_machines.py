@@ -72,6 +72,20 @@ class PackageProbe(unittest.TestCase):
         self.assertIn('/etc/localtime does not match the host zone', self.log.getvalue())
         self.assertIn('time_zone reinstall (exit 1):', self.log.getvalue())
 
+    def test_dnf_metalink_timeout_retries_without_an_all_mirrors_message(self):
+        for summary in (b"Error: Failed to download metadata for repo 'fedora': ",
+                        b'Failed to download metadata (metalink: "https://mirror.invalid/metalink") for repository "fedora": '):
+            with self.subTest(summary=summary):
+                failure = read(b'', 1, summary + b'Cannot prepare internal mirrorlist: Curl error (28): '
+                               b'Timeout was reached for https://mirror.invalid/metalink')
+                success = read(b'')
+                self.p.m.reset_mock()
+                self.p.m.side_effect = [failure, success]
+                result = probe.package_command(self.p, 'fedora', 'workload install', 'dnf', 'install', retry_dnf=True)
+                self.assertIs(result, success)
+                self.assertEqual(self.p.m.call_count, 2)
+        self.assertIn('Cannot prepare internal mirrorlist: Curl error (28)', self.log.getvalue())
+
     def test_not_a_confirmed_download_timeout_means_no_retry(self):
         for result in (read(b'DNF warning', 0, DNF_TIMEOUT),
                        read(DNF_TIMEOUT, 1, b'Failed to resolve the transaction'),

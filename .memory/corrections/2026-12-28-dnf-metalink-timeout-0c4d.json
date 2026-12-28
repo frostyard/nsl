@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "scripts/probe-machines.py",
+  "correction": "A DNF metalink request can time out before any mirrors are tried. Test the mirrorlist failure as well as mirror exhaustion when classifying retryable download failures.",
+  "evidence": "Cross-review of head 826bb758: Cannot prepare internal mirrorlist: Curl error (28) did not trigger a retry.",
+  "promoted_to": ""
+}

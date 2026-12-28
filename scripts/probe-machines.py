@@ -145,7 +145,9 @@ def dnf_download_timed_out(result):
     return (result.returncode == 1 and bool(DNF_DOWNLOAD.search(text))
             and set(re.findall(r'Curl error \((\d+)\)', text)) == {'28'}
             and 'Status code:' not in text
-            and ('all mirrors were' in text.lower() or 'Usable URL not found' in text))
+            and ('all mirrors were' in text.lower() or 'Usable URL not found' in text
+                 # A metalink can time out before DNF has a mirror list to try.
+                 or 'Cannot prepare internal mirrorlist: Curl error (28)' in text))
 
 
 def package_command(p, name, stage, *argv, retry_dnf=False, **kwargs):
