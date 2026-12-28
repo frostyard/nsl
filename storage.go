@@ -182,8 +182,8 @@ func (a *app) update(args []string) error {
 	return a.selectVMImage(hexDigest, *digest)
 }
 
-// selectVMImage makes a cached VM image replace every VM's root at its next
-// start; it never touches a running VM.
+// selectVMImage schedules the cached image for each VM not already using it.
+// It never touches a running VM.
 func (a *app) selectVMImage(hexDigest, label string) error {
 	if _, err := a.ensureVM(); err != nil {
 		return err
@@ -192,6 +192,7 @@ func (a *app) selectVMImage(hexDigest, label string) error {
 	if err != nil {
 		return err
 	}
+	pending := false
 	for _, v := range all {
 		l, v, err := a.lockVM(v)
 		if err != nil {
@@ -201,6 +202,7 @@ func (a *app) selectVMImage(hexDigest, label string) error {
 			v.PendingImage = ""
 		} else {
 			v.PendingImage = hexDigest
+			pending = true
 		}
 		err = a.saveVM(v)
 		unlock(l)
@@ -208,7 +210,11 @@ func (a *app) selectVMImage(hexDigest, label string) error {
 			return err
 		}
 	}
-	fmt.Fprintln(a.out, "Selected VM image "+label+"; it replaces each VM's root at its next start")
+	if pending {
+		fmt.Fprintln(a.out, "Selected VM image "+label+"; it applies at the next start of any VM not already using it")
+	} else {
+		fmt.Fprintln(a.out, "VM image "+label+" is already current in all VMs")
+	}
 	return nil
 }
 

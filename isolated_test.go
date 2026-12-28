@@ -147,6 +147,24 @@ func TestVMCommandsCoverEveryVM(t *testing.T) {
 	if state, _ := a.vmState(v); state != "running" || f.states[vmUnit(all[0])] == "active" {
 		t.Fatal("recover iso touched the wrong VM")
 	}
+	selected := strings.TrimPrefix(digest, "sha256:")
+	isolated, err := a.loadVMAt(v.dir)
+	if err != nil || isolated.Image != selected || isolated.PendingImage != "" {
+		t.Fatal("isolated VM did not apply the image:", err, isolated)
+	}
+	shared, err := a.loadVM()
+	if err != nil || shared.Image == selected || shared.PendingImage != selected {
+		t.Fatal("shared VM is not waiting to apply the image:", err, shared)
+	}
+	// Only the isolated VM has applied the update. Re-selecting the image
+	// must still report that it is pending for VMs that have not applied it.
+	out.Reset()
+	if err := a.execute([]string{"update", "--image", image, "--digest", digest}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := out.String(), "Selected VM image "+digest+"; it applies at the next start of any VM not already using it\n"; got != want {
+		t.Fatalf("update said %q, want %q", got, want)
+	}
 	if err := a.execute([]string{"recover", "debian"}); err == nil || !strings.Contains(err.Error(), "shared VM") {
 		t.Fatal(err)
 	}
