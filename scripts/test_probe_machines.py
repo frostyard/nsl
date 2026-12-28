@@ -49,6 +49,25 @@ class PackageProbe(unittest.TestCase):
                 for private in ('secret', 'private', 'mirror.invalid', '192.0.2.1'):
                     self.assertNotIn(private, log)
 
+    def test_dnf_curl_reason_survives_queued_package_progress(self):
+        # Azure DNF5 5.2.18.0, 16 packages queued against a loopback mirror that stalls on RPMs.
+        # The capture replaces the loopback URL and trims trailing whitespace.
+        stderr = (Path(__file__).resolve().parents[1]/'test/fixtures/dnf5-reinstall-timeout.stderr').read_bytes()
+        stdout = (b'Package                       Arch   Version              Repository         Size\n'
+                  b'Reinstalling:\n'
+                  b' tzdata                       noarch 2025c-2.azl4        probe             1.6 MiB\n\n'
+                  b'Transaction Summary:\n Reinstalling:      16 packages\n Replacing:         16 packages\n')
+        failed = read(stdout, 1, stderr)
+        self.p.m.return_value = failed
+        result = probe.package_command(self.p, 'azure-4-0', 'time_zone reinstall', *probe.ZONE_DATA['rpm'], retry_dnf=True)
+        self.assertIs(result, failed)
+        self.assertEqual(self.p.m.call_count, 2)
+        log = self.log.getvalue()
+        for message in ('Curl error (28): Timeout was reached', 'Failed to download packages', 'Librepo error: Cannot download'):
+            self.assertEqual(log.count(message), 2)
+        for noise in ('Interrupted', 'Transaction Summary', 'mirror.invalid'):
+            self.assertNotIn(noise, log)
+
     def test_zone_reinstall_retry_does_not_excuse_a_wrong_link(self):
         timeout = read(b'', 1, DNF_TIMEOUT + b'Failed to download metadata (baseurl: "http://mirror.invalid") '
                        b'for repository "probe": Usable URL not found\n')

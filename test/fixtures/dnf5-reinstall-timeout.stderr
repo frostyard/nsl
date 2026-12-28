@@ -1,0 +1,45 @@
+Updating and loading repositories:
+ probe                                  100% | 961.4 MiB/s |  10.6 MiB |  00m00s
+Repositories loaded.
+Total size of inbound packages is 15 MiB. Need to download 15 MiB.
+After this operation, 0 B extra will be used (install 51 MiB, remove 51 MiB).
+[ 1/16] tzdata-0:2025c-2.azl4.noarch      0% |   0.0   B/s |   0.0   B |  00m02s
+>>> Curl error (28): Timeout was reached for https://mirror.invalid/Packages/t/t
+>>> Curl error (28): Timeout was reached for https://mirror.invalid/Packages/t/t
+>>> No more mirrors to try - All mirrors were already tried without success
+[ 2/16] bash-0:5.3.9-5.azl4.x86_64        0% |   0.0   B/s |   0.0   B |  00m02s
+>>> Curl error (28): Timeout was reached for https://mirror.invalid/Packages/b/b
+>>> Interrupted
+[ 3/16] glibc-0:2.42-11.azl4.x86_64       0% |   0.0   B/s |   0.0   B |  00m02s
+>>> Curl error (28): Timeout was reached for https://mirror.invalid/Packages/g/g
+>>> Interrupted
+[ 4/16] systemd-0:258.4-5.azl4.x86_64     0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[ 5/16] curl-0:8.15.0-7.azl4.x86_64       0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[ 6/16] sudo-0:1.9.17-7.p2.azl4.x86_64    0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[ 7/16] libgcc-0:15.2.1-7.azl4.x86_64     0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[ 8/16] coreutils-common-0:9.7-8.azl4.x   0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[ 9/16] libblkid-0:2.41.3-11.azl4.x86_6   0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[10/16] libstdc++-0:15.2.1-7.azl4.x86_6   0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[11/16] libssh-config-0:0.11.4-2.azl4.n   0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[12/16] libcap-ng-0:0.9.1-2.azl4.x86_64   0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[13/16] ncurses-libs-0:6.5-7.20250614.a   0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[14/16] setup-0:2.15.0-27.azl4.noarch     0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[15/16] filesystem-0:3.18-52.azl4.x86_6   0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+[16/16] libffi-0:3.5.2-2.azl4.x86_64      0% |   0.0   B/s |  -1.0   B |  ?
+>>> Interrupted
+--------------------------------------------------------------------------------
+[16/16] Total                           ???% |  -6.0   B/s | -13.0   B |  00m02s
+Failed to download packages
+ Librepo error: Cannot download Packages/t/tzdata-2025c-2.azl4.noarch.rpm: All mirrors were tried

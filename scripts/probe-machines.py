@@ -127,13 +127,14 @@ def tail(text, n=300):
     return text[-n:] if text else ''
 
 
-def package_log_text(text):
+def package_log_text(text, *, keep_start=False):
     """Redact locations and flatten tool output into a bounded job-log line."""
     text = ANSI_ESCAPE.sub('', text)
     text = ''.join(' ' if c.isspace() else c for c in text if c.isspace() or c.isprintable())
     text = LOG_LOCATION.sub('[redacted]', text)
     text = re.sub(r'::+', ':', text).replace('##[', '# #[')
-    return tail(' '.join(text.split()), 800)
+    text = ' '.join(text.split())
+    return text[:800] if keep_start else text[-800:]
 
 
 def dnf_download_timed_out(result):
@@ -152,11 +153,27 @@ def dnf_download_timed_out(result):
                  or 'Cannot prepare internal mirrorlist: Curl error (28)' in text))
 
 
+def dnf_download_log(result):
+    # Give curl its own space: interrupted-package progress can bury the cause in a plain tail.
+    text = '\n'.join(ANSI_ESCAPE.sub('', stream).rsplit('Repositories loaded.', 1)[-1]
+                     for stream in (result.err, result.text))
+    summaries = DNF_DOWNLOAD.findall(text)
+    curl = re.search(r'Curl error \(\d+\)[^\r\n]*', text)
+    if not summaries or not curl:
+        return ''
+    detail = next((line.strip() for line in reversed(text.splitlines()) if 'Cannot download' in line), '')
+    summary = package_log_text('\n'.join(dict.fromkeys((summaries[-1].strip(), detail))), keep_start=True)
+    cause = package_log_text(curl[0], keep_start=True)
+    return summary if cause in summary else f'{summary} | {cause}'
+
+
 def package_command(p, name, stage, *argv, retry_dnf=False, **kwargs):
     result = p.m(name, *argv, **kwargs)
     retry = retry_dnf and dnf_download_timed_out(result)
     while result.returncode:
-        details = ' | '.join(filter(None, (package_log_text(result.err), package_log_text(result.text))))
+        details = dnf_download_log(result) if retry_dnf else ''
+        if not details:
+            details = ' | '.join(filter(None, (package_log_text(result.err), package_log_text(result.text))))
         print(f'{name} {stage} (exit {result.returncode}): {details or "no output"}'
               + ('; retrying once after a download timeout' if retry else ''), flush=True)
         if not retry:
