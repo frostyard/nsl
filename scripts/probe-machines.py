@@ -142,11 +142,13 @@ def dnf_download_timed_out(result):
     text = ANSI_ESCAPE.sub('', result.text + '\n' + result.err)
     # A metadata timeout DNF5 recovered from is not evidence about an RPM download.
     text = text.rsplit('Repositories loaded.', 1)[-1]
-    return (result.returncode == 1 and bool(DNF_DOWNLOAD.search(text))
+    summaries = DNF_DOWNLOAD.findall(text)
+    return (result.returncode == 1 and bool(summaries)
             and set(re.findall(r'Curl error \((\d+)\)', text)) == {'28'}
             and 'Status code:' not in text
-            and ('all mirrors were' in text.lower() or 'Usable URL not found' in text
-                 # A metalink can time out before DNF has a mirror list to try.
+            # A terminal download summary can give the curl cause directly.
+            and ('Curl error (28)' in summaries[-1]
+                 or 'all mirrors were' in text.lower() or 'Usable URL not found' in text
                  or 'Cannot prepare internal mirrorlist: Curl error (28)' in text))
 
 

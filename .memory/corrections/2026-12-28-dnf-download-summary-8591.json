@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "scripts/probe-machines.py",
+  "correction": "Accept a curl timeout named in the terminal DNF download summary without requiring separate mirror-exhaustion wording. Test DNF5 summaries for metalink and mirrorlist sources.",
+  "evidence": "Cross-review of head 17ea9cd4: Fedora 44 DNF5 5.4.6 reports Download failed: Curl error (28) in its failed-metadata summary and the probe did not retry.",
+  "promoted_to": ""
+}

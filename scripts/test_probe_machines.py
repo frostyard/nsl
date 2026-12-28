@@ -86,11 +86,28 @@ class PackageProbe(unittest.TestCase):
                 self.assertEqual(self.p.m.call_count, 2)
         self.assertIn('Cannot prepare internal mirrorlist: Curl error (28)', self.log.getvalue())
 
+    def test_dnf5_download_failed_summary_retries_metalink_and_mirrorlist_timeouts(self):
+        url = b'https://mirror.invalid/updates'
+        timeout = b'Download failed: Curl error (28): Timeout was reached for ' + url
+        for source, mirror_error in ((b'metalink', b'Parse error'), (b'mirrorlist', b'No URLs in mirrorlist')):
+            with self.subTest(source=source):
+                summary = b'Failed to download metadata (' + source + b': "' + url + b'") for repository "updates": ' + timeout
+                progress = b'>>> ' + timeout + b',Cannot prepare internal mirrorlist: ' + mirror_error
+                failure = read(b'', 1, progress + b'\n' + summary)
+                success = read(b'')
+                self.p.m.reset_mock()
+                self.p.m.side_effect = [failure, success]
+                result = probe.package_command(self.p, 'fedora', 'workload install', 'dnf', 'install', retry_dnf=True)
+                self.assertIs(result, success)
+                self.assertEqual(self.p.m.call_count, 2)
+        self.assertIn('Download failed: Curl error (28)', self.log.getvalue())
+
     def test_not_a_confirmed_download_timeout_means_no_retry(self):
         for result in (read(b'DNF warning', 0, DNF_TIMEOUT),
                        read(DNF_TIMEOUT, 1, b'Failed to resolve the transaction'),
                        read(DNF_TIMEOUT + b'Status code: 404\n', 1, DNF_FAILED),
                        read(DNF_TIMEOUT + b'Repositories loaded.\n', 1, DNF_FAILED),
+                       read(b'', 1, b'Failed to download metadata for repository "updates": No URLs in mirrorlist'),
                        read(b'', 1, DNF_FAILED)):
             with self.subTest(stderr=result.err):
                 self.p.m.reset_mock()
