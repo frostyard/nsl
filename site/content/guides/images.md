@@ -24,9 +24,9 @@ nsl pull ubuntu:26.04      # verify and cache one without creating a machine
 nsl update
 ```
 
-`update` verifies and caches the current VM image from the catalogue, then selects it for every nsl VM, including isolated ones. Running VMs keep using their current image. At the next start, the new image replaces the VM's root; the data disk, machines and VM keys stay in place. Until then, `nsl list` and `nsl config` show the pending image.
+`update` verifies and caches the current VM image from the catalogue, then selects it for every nsl VM, including isolated ones. Running VMs keep using their current image. For VMs not already on the selected image, it replaces the root at the next start; the data disk, machines and VM keys stay in place. Until then, `nsl list` and `nsl config` show the pending image. If all VMs already use the selected image, `nsl update` says it is already current.
 
-To apply it now, stop everything and let the next command start the VM:
+If an image is pending and you want to apply it now, stop everything and let the next command start the VM:
 
 ```sh
 nsl shutdown

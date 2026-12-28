@@ -348,6 +348,16 @@ func TestUpdateAndCreateFromTheCatalogue(t *testing.T) {
 	if m, err := a.machine("debian"); err != nil || m.Image != hex {
 		t.Fatal(err, m)
 	}
+	out.Reset()
+	if err := a.execute([]string{"update"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := out.String(), "VM image nsl-vm-trixie-x86-64-r1 is already current in all VMs\n"; got != want {
+		t.Fatalf("update said %q, want %q", got, want)
+	}
+	if v, err = a.loadVM(); err != nil || v.PendingImage != "" {
+		t.Fatal("an already-current VM has a pending image:", err, v)
+	}
 	// A newer VM image in the catalogue waits for update, then for the next start.
 	f.mu.Lock()
 	f.cat.Sequence++
