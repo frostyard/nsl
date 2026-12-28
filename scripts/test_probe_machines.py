@@ -1,5 +1,7 @@
 """Root-free checks for the acceptance probe's pure evidence logic and state script."""
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, call, patch
 
 spec = importlib.util.spec_from_file_location('probe', Path(__file__).with_name('probe-machines.py'))
 probe = importlib.util.module_from_spec(spec)
@@ -15,6 +18,86 @@ spec.loader.exec_module(probe)
 
 def read(stdout, returncode=0, stderr=b''):
     return probe.Result(subprocess.CompletedProcess([], returncode, stdout, stderr), 0.25)
+
+
+DNF_TIMEOUT = b'>>> Curl error (28): Timeout was reached for https://user:secret@mirror.invalid/pkg.rpm?token=private (IP: 192.0.2.1)\n'
+DNF_FAILED = b'Failed to download packages\n Librepo error: Cannot download Packages/t/tzdata.rpm: All mirrors were tried\n'
+
+
+class PackageProbe(unittest.TestCase):
+    def setUp(self):
+        self.p = Mock(spec=probe.Probe)
+        self.log = io.StringIO()
+        self.enterContext(redirect_stdout(self.log))
+
+    def test_workload_install_retries_once_and_runs_the_remaining_checks(self):
+        failed = read(DNF_TIMEOUT, 1, DNF_FAILED)
+        for second, expected in ((read(b''), True), (failed, False)):
+            with self.subTest(expected=expected):
+                self.p.m.reset_mock()
+                self.log.seek(0)
+                self.log.truncate()
+                self.p.m.side_effect = [failed, second, read(b'python3 jq podman gtk-lshw'), read(b''), read(b'', 1), read(b'0')]
+                result = probe.check_packages(self.p, 'azure-4-0', {'family': 'rpm', 'distribution': 'azure'})
+                self.assertEqual(result['pass'], expected)
+                install = call('azure-4-0', 'sudo', '-n', 'dnf', 'install', '-y', 'python3', 'jq', 'podman', 'lshw-gui', timeout=1200)
+                self.assertEqual(self.p.m.call_args_list[:2], [install, install])
+                log = self.log.getvalue()
+                self.assertEqual(log.count('retrying once'), 1)
+                self.assertIn('workload install (exit 1): Failed to download packages', log)
+                self.assertIn('Curl error (28)', log)
+                for private in ('secret', 'private', 'mirror.invalid', '192.0.2.1'):
+                    self.assertNotIn(private, log)
+
+    def test_zone_reinstall_retry_does_not_excuse_a_wrong_link(self):
+        timeout = read(b'', 1, DNF_TIMEOUT + b'Failed to download metadata (baseurl: "http://mirror.invalid") '
+                       b'for repository "probe": Usable URL not found\n')
+        self.p.machines = []
+        tries = iter((timeout, read(b'')))
+
+        def machine_command(_, *args, **kwargs):
+            if args == ('readlink', '/etc/localtime'):
+                return read(b'/usr/share/zoneinfo/Asia/Tokyo')
+            if args[0] == 'dnf':
+                return next(tries)
+            return read(b'')
+
+        self.p.m.side_effect = machine_command
+        with patch.object(probe.subprocess, 'run', return_value=Mock(stdout='')), patch.object(probe.os.path, 'islink', return_value=False):
+            result = probe.check_tally(self.p, 'azure-4-0', {'family': 'rpm'}, 'image.tar.zst')['time_zone']
+        reinstall = call('azure-4-0', 'dnf', 'reinstall', '-y', 'tzdata', root=True, timeout=900)
+        self.assertEqual(self.p.m.call_args_list[-2:], [reinstall, reinstall])
+        self.assertEqual(result['zone_data_install'], 0)
+        self.assertFalse(result['pass'])
+        self.assertIn('/etc/localtime does not match the host zone', self.log.getvalue())
+        self.assertIn('time_zone reinstall (exit 1):', self.log.getvalue())
+
+    def test_not_a_confirmed_download_timeout_means_no_retry(self):
+        for result in (read(b'DNF warning', 0, DNF_TIMEOUT),
+                       read(DNF_TIMEOUT, 1, b'Failed to resolve the transaction'),
+                       read(DNF_TIMEOUT + b'Status code: 404\n', 1, DNF_FAILED),
+                       read(DNF_TIMEOUT + b'Repositories loaded.\n', 1, DNF_FAILED),
+                       read(b'', 1, DNF_FAILED)):
+            with self.subTest(stderr=result.err):
+                self.p.m.reset_mock()
+                self.p.m.return_value = result
+                self.assertIs(probe.package_command(self.p, 'fedora', 'workload install', 'dnf', 'install', retry_dnf=True), result)
+                self.p.m.assert_called_once()
+        self.assertNotIn('retrying', self.log.getvalue())
+
+    def test_other_managers_log_own_errors_from_both_streams(self):
+        failed = read(b'\x1b[31mNo provider of jq found.\x1b[0m', 104,
+                      b'\x1b]0;hidden\x07Repository error at /home/agent/private.conf\n::warning:: spoof ##[error]')
+        self.p.m.return_value = failed
+        self.assertIs(probe.package_command(self.p, 'opensuse', 'workload install', 'zypper', 'install'), failed)
+        self.p.m.assert_called_once()
+        log = self.log.getvalue()
+        self.assertEqual(log.count('\n'), 1)
+        self.assertIn('Repository error at [redacted]', log)
+        self.assertIn('No provider of jq found.', log)
+        for unsafe in ('\x1b', 'hidden', '/home/agent', '::', '##['):
+            self.assertNotIn(unsafe, log)
+        self.assertLessEqual(len(probe.package_log_text('x' * 2000)), 800)
 
 
 class MachineIdTally(unittest.TestCase):
