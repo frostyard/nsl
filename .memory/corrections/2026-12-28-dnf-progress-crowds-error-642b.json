@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "scripts/probe-machines.py",
+  "correction": "Select the DNF download summary and curl cause before truncating job-log output. Queued packages can print enough interrupted progress to hide the original error in a plain tail.",
+  "evidence": "Cross-review of head a98f0640 and a stalled loopback RPM mirror: the Azure DNF5 16-package capture had a curl timeout followed by more than 800 characters of progress.",
+  "promoted_to": ""
+}

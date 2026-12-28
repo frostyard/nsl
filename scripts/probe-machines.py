@@ -52,7 +52,8 @@ WORKLOAD = ['python3', 'jq', 'podman']
 # Package commands by the descriptor's family.
 INSTALL = {
     'debian': lambda pkgs: ['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', *pkgs],
-    'rpm': lambda pkgs: ['dnf', 'install', '-y', '-q', *pkgs],
+    # DNF5 -q suppresses the curl reason even when all mirrors fail.
+    'rpm': lambda pkgs: ['dnf', 'install', '-y', *pkgs],
     'arch': lambda pkgs: ['pacman', '-S', '--noconfirm', '--needed', *['python' if p == 'python3' else p for p in pkgs]],
     'suse': lambda pkgs: ['zypper', '--non-interactive', 'install', *pkgs],
 }
@@ -66,7 +67,7 @@ REMOVE = {
 }
 ZONE_DATA = {
     'debian': ['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '--reinstall', '-y', '-qq', 'tzdata'],
-    'rpm': ['dnf', 'reinstall', '-y', '-q', 'tzdata'],
+    'rpm': ['dnf', 'reinstall', '-y', 'tzdata'],
     'arch': ['pacman', '-S', '--noconfirm', 'tzdata'],
     'suse': ['zypper', '--non-interactive', 'install', '--force', 'timezone'],
 }
@@ -117,10 +118,69 @@ SIGNALS = {'TERM': 143, 'INT': 130, 'HUP': 129, 'PIPE': 141, 'KILL': 137, 'SEGV'
 # distribution's SSH units, and nsl's own sshd -i needs none of them.
 CLOUD_INIT_MASKED = ['ssh.service', 'sshd.service', 'sshd-keygen.service', 'sshd-keygen@.service', 'cloud-init-hotplugd.socket']
 OSC3008 = re.compile(r'\x1b\]3008;[^\x1b\x07]*(?:\x1b\\|\x07)')
+ANSI_ESCAPE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x1b\x07]*(?:\x1b\\|\x07))')
+LOG_LOCATION = re.compile(r'\b[a-z][a-z0-9+.-]*://\S+|(?<!\w)/\S+|\(IP: [^)\n]+\)', re.I)
+DNF_DOWNLOAD = re.compile(r'^(?:Error: )?(?:Error downloading packages:|Failed to download (?:packages|metadata\b.*))\s*$', re.M)
 
 
 def tail(text, n=300):
     return text[-n:] if text else ''
+
+
+def package_log_text(text, *, keep_start=False):
+    """Redact locations and flatten tool output into a bounded job-log line."""
+    text = ANSI_ESCAPE.sub('', text)
+    text = ''.join(' ' if c.isspace() else c for c in text if c.isspace() or c.isprintable())
+    text = LOG_LOCATION.sub('[redacted]', text)
+    text = re.sub(r'::+', ':', text).replace('##[', '# #[')
+    text = ' '.join(text.split())
+    return text[:800] if keep_start else text[-800:]
+
+
+def dnf_download_timed_out(result):
+    # DNF can report curl errors on stdout and the fatal download summary on stderr.
+    # A timeout warning on a mirror DNF recovered from is not a failed download.
+    text = ANSI_ESCAPE.sub('', result.text + '\n' + result.err)
+    # A metadata timeout DNF5 recovered from is not evidence about an RPM download.
+    text = text.rsplit('Repositories loaded.', 1)[-1]
+    summaries = DNF_DOWNLOAD.findall(text)
+    return (result.returncode == 1 and bool(summaries)
+            and set(re.findall(r'Curl error \((\d+)\)', text)) == {'28'}
+            and 'Status code:' not in text
+            # A terminal download summary can give the curl cause directly.
+            and ('Curl error (28)' in summaries[-1]
+                 or 'all mirrors were' in text.lower() or 'Usable URL not found' in text
+                 or 'Cannot prepare internal mirrorlist: Curl error (28)' in text))
+
+
+def dnf_download_log(result):
+    # Give curl its own space: interrupted-package progress can bury the cause in a plain tail.
+    text = '\n'.join(ANSI_ESCAPE.sub('', stream).rsplit('Repositories loaded.', 1)[-1]
+                     for stream in (result.err, result.text))
+    summaries = DNF_DOWNLOAD.findall(text)
+    curl = re.search(r'Curl error \(\d+\)[^\r\n]*', text)
+    if not summaries or not curl:
+        return ''
+    detail = next((line.strip() for line in reversed(text.splitlines()) if 'Cannot download' in line), '')
+    summary = package_log_text('\n'.join(dict.fromkeys((summaries[-1].strip(), detail))), keep_start=True)
+    cause = package_log_text(curl[0], keep_start=True)
+    return summary if cause in summary else f'{summary} | {cause}'
+
+
+def package_command(p, name, stage, *argv, retry_dnf=False, **kwargs):
+    result = p.m(name, *argv, **kwargs)
+    retry = retry_dnf and dnf_download_timed_out(result)
+    while result.returncode:
+        details = dnf_download_log(result) if retry_dnf else ''
+        if not details:
+            details = ' | '.join(filter(None, (package_log_text(result.err), package_log_text(result.text))))
+        print(f'{name} {stage} (exit {result.returncode}): {details or "no output"}'
+              + ('; retrying once after a download timeout' if retry else ''), flush=True)
+        if not retry:
+            break
+        retry = False
+        result = p.m(name, *argv, **kwargs)
+    return result
 
 
 class Result:
@@ -293,9 +353,13 @@ def check_tally(p, name, machine, image):
                      'found': lines, 'warnings': tail(r.err, 200)}
     link = p.m(name, 'readlink', '/etc/localtime').text
     host_zone = os.readlink('/etc/localtime').split('zoneinfo/', 1)[-1] if os.path.islink('/etc/localtime') else 'Etc/UTC'
-    p.m(name, *REFRESH[machine['family']], root=True, timeout=600)
-    zone = p.m(name, *ZONE_DATA[machine['family']], root=True, timeout=900)
-    out['time_zone'] = {'pass': link.endswith('zoneinfo/' + host_zone) and zone.returncode == 0, 'link': link, 'zone_data_install': zone.returncode,
+    zone_matches = link.endswith('zoneinfo/' + host_zone)
+    if not zone_matches:
+        print(f'{name} time_zone: /etc/localtime does not match the host zone', flush=True)
+    family = machine['family']
+    package_command(p, name, 'package refresh', *REFRESH[family], root=True, timeout=600)
+    zone = package_command(p, name, 'time_zone reinstall', *ZONE_DATA[family], retry_dnf=family == 'rpm', root=True, timeout=900)
+    out['time_zone'] = {'pass': zone_matches and zone.returncode == 0, 'link': link, 'zone_data_install': zone.returncode,
                         'error': tail(zone.err) if zone.returncode else ''}
     return out
 
@@ -359,10 +423,10 @@ def check_packages(p, name, machine):
     info_package, info = WAYLAND_INFO.get(machine['distribution'], DEFAULT_WAYLAND_INFO)
     began = time.monotonic()
     packages = WORKLOAD + ([info_package] if info_package else []) + [package] + EXTRA.get(family, [])
-    r = p.m(name, 'sudo', '-n', *INSTALL[family](packages), timeout=1200)
+    r = package_command(p, name, 'workload install', 'sudo', '-n', *INSTALL[family](packages), retry_dnf=family == 'rpm', timeout=1200)
     install = round(time.monotonic() - began, 1)
     present = p.m(name, 'sh', '-c', f'for c in python3 jq podman {info[0]} {command[0]}; do command -v $c >/dev/null && echo $c; done').text.split()
-    removed = p.m(name, 'sudo', '-n', *REMOVE[family], timeout=600)
+    removed = package_command(p, name, 'workload remove', 'sudo', '-n', *REMOVE[family], timeout=600)
     gone = p.m(name, 'sh', '-c', 'command -v jq').returncode != 0
     sudo = p.m(name, 'sudo', '-n', 'id', '-u')
     return {'pass': r.returncode == 0 and set(present) >= {'python3', 'jq', 'podman', info[0]} and removed.returncode == 0 and gone and sudo.text == '0',
