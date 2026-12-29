@@ -25,9 +25,11 @@ Run `nsl doctor` to find out which prerequisites you're missing. nsl doesn't ins
 
 ## Install from Frostyard APT
 
-The amd64 package is `frostyard-nsl` in the `main` component of the
+Starting with the first stable nsl release that includes the deb, the amd64
+`frostyard-nsl` package is available once publication to the
 [Frostyard APT repository ↗](https://github.com/frostyard/apt-publisher#install)
-for Trixie and Forky. On a writable Debian-based host with that repository
+finishes for `trixie/main` and `forky/main`. Until then, use Homebrew or a
+release tarball. On a writable Debian-based host with the repository
 configured for its suite, install the package normally:
 
 ```sh

@@ -5,6 +5,8 @@ recorded as ADRs in
 [frostyard/core](https://github.com/frostyard/core/tree/main/docs/adr).
 The ones that bind nsl:
 
+- [ADR-0009 — Single public artifact origin](https://github.com/frostyard/core/blob/main/docs/adr/0009-single-artifact-origin-repository-frostyard-org.md) — `repository.frostyard.org` serves nsl's deb; ADR-0055 supersedes the original Debian paths with `/debian/`
+- [ADR-0011 — Frostyard-prefixed package names](https://github.com/frostyard/core/blob/main/docs/adr/0011-frostyard-prefixed-package-names.md) — the package is `frostyard-nsl`, the command is `/usr/bin/nsl`, and GoReleaser uses nFPM's conventional filename
 - [ADR-0012 — svu-derived versions and make bump](https://github.com/frostyard/core/blob/main/docs/adr/0012-svu-versioning-and-rolling-dev-prerelease.md) — `.svu.yml` and `make bump` tag releases from conventional commits; nsl publishes no rolling `dev` prerelease
 - [ADR-0016 — Reverse-DNS org.frostyard.* identifiers](https://github.com/frostyard/core/blob/main/docs/adr/0016-reverse-dns-org-frostyard-identifiers.md) — the app ID `org.frostyard.nsl` in the problem records (`problems.go`)
 - [ADR-0018 — Org-wide agent instruction and knowledge surfaces](https://github.com/frostyard/core/blob/main/docs/adr/0018-org-wide-agent-instruction-and-knowledge-surfaces.md) — `AGENTS.md` is canonical; `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and `.github/copilot-instructions.md` are symlinks to it, and durable corrections go in the inbox, 1 file for each record in `.memory/corrections/`
@@ -18,6 +20,7 @@ The ones that bind nsl:
 - [ADR-0043 — Pin repository tools in mise and name the verify gate](https://github.com/frostyard/core/blob/main/docs/adr/0043-pin-repository-tools-in-mise-and-name-the-verify-gate.md) — `mise.toml` and `mise.lock` pin golangci-lint, Node and svu; `go.mod` is the only Go pin, which mise reads, and `mise.lock` keeps its checksums; `make verify` changes no file
 - [ADR-0044 — Expose the make gate triad in every repository](https://github.com/frostyard/core/blob/main/docs/adr/0044-expose-the-make-gate-triad-in-every-repository.md) — `make verify`, `make check` and `make ci`; `ci` runs `verify`
 - [ADR-0053 — Name the svu config .svu.yml](https://github.com/frostyard/core/blob/main/docs/adr/0053-name-the-svu-config-svu-yml.md) — `.svu.yml`
+- [ADR-0055 — Publish Debian packages through the apt-publisher single writer](https://github.com/frostyard/core/blob/main/docs/adr/0055-publish-debian-packages-through-the-apt-publisher.md) — the stable tag workflow attests the deb and requests publication to Trixie and Forky instead of writing the APT repository itself; see [ADR-0027](adr/0027-publish-the-nsl-deb.md)
 - [ADR-0068 — Label pull requests that touch high-risk paths](https://github.com/frostyard/core/blob/main/docs/adr/0068-label-pull-requests-that-touch-high-risk-paths.md) — `.github/risk-paths.json` and the `risk-paths.yml` caller; [ADR-0078](https://github.com/frostyard/core/blob/main/docs/adr/0078-sort-pull-requests-by-levels-l1-to-l4.md) amends it in part: the list carries levels L1 to L4, and `risk:high` stays as the alias of L1 and L2
 - [ADR-0069 — Report problems local first, opt-in, with one sender per host](https://github.com/frostyard/core/blob/main/docs/adr/0069-report-problems-local-first-opt-in-with-one-sender-per-host.md) — nsl writes panics and coded internal errors to the local journal and sends nothing; see [ADR-0023](adr/0023-local-problem-records.md)
 - [ADR-0070 — Build tool docs sites with ProperDocs and MaterialX on GitHub Pages](https://github.com/frostyard/core/blob/main/docs/adr/0070-build-tool-docs-sites-with-materialx-on-github-pages.md) — the site in `site/`, built by `make site` and deployed by `site.yml`; see [ADR-0018](adr/0018-user-documentation-site.md)
@@ -34,13 +37,7 @@ The ones that bind nsl:
 - [ADR-0086 — Let each PR triage caller grant the triage token](https://github.com/frostyard/core/blob/main/docs/adr/0086-let-each-pr-triage-caller-grant-the-triage-token.md) — `risk-paths.yml` keeps top-level `permissions: {}` and grants `contents: read` and `pull-requests: write` on the job that calls `pr-triage.yml`; nsl is public, so it adds no `checks` or `statuses` grant
 - [ADR-0089 — Run Dependabot version updates monthly, in 1 entry for each ecosystem](https://github.com/frostyard/core/blob/main/docs/adr/0089-run-dependabot-version-updates-monthly-in-one-entry-per-ecosystem.md) — each entry of `.github/dependabot.yml` (`gomod` and `github-actions`) has a `schedule` of only `interval: monthly`, so it runs on the 1st of the month at a time GitHub picks, and each ecosystem has exactly 1 entry (amends ADR-0071 and ADR-0075 in part); security updates stay ungrouped and immediate
 
-Not applicable: the package-publication ADRs
-([ADR-0009](https://github.com/frostyard/core/blob/main/docs/adr/0009-single-artifact-origin-repository-frostyard-org.md),
-[ADR-0011](https://github.com/frostyard/core/blob/main/docs/adr/0011-frostyard-prefixed-package-names.md),
-[ADR-0055](https://github.com/frostyard/core/blob/main/docs/adr/0055-publish-debian-packages-through-the-apt-publisher.md))
-— nsl ships release tarballs and a Homebrew cask, and its images through its own
-signed catalogue on GHCR ([ADR-0012](adr/0012-signed-image-distribution.md)), not
-distro packages; and the sysext ADRs
+Not applicable: the sysext ADRs
 ([ADR-0007](https://github.com/frostyard/core/blob/main/docs/adr/0007-frostyard-sysext-filename-pattern.md),
 [ADR-0008](https://github.com/frostyard/core/blob/main/docs/adr/0008-sysext-distribution-and-update-contract.md))
 — nsl ships no sysext.

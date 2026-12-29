@@ -49,8 +49,8 @@ Snow images.
   must not force an unrelated systemd suite onto a stock Trixie host.
 - Package installation does not supply KVM, vsock, device access or
   unprivileged user namespaces. Users still need a working host session and
-  the existing `kvm` membership. The deb does not change rollback behavior
-  or the machine-state format.
+  read-write access to both devices. The deb does not change device policy,
+  rollback behavior or the machine-state format.
 
 ## Alternatives considered
 

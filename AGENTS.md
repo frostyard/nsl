@@ -42,6 +42,7 @@ Never commit binaries, `build/`, `dist/`, `site/dist/`, coverage artifacts, loca
 - How a release starts: a `v*` tag push runs `.github/workflows/release.yml` (GoReleaser Pro and provenance attestations). A stable release opens the Homebrew tap pull request and requests APT publication from `frostyard/apt-publisher`; wait for its successful install canary in both suites before consuming `frostyard-nsl` in an image.
 - Stable release notes come from [`changelog.d/`](changelog.d/README.md) when the render has valid, non-empty notes; otherwise GoReleaser uses its generated list. The fragment check is advisory, never a required check.
 - Who tags: a maintainer, with `make bump`. Agents never tag, push tags or release.
+- When a release channel, credential prerequisite or release-config check changes, reconcile `docs/org-adrs.md` and `site/content/contributing/build.md` with the workflow. In the install guide, distinguish a docs merge from the tag and publication that make a new package available.
 - Version rule: `svu next` from Conventional Commit subjects.
 - Internal dependencies: `github.com/frostyard/std` in `go.mod`.
 - Who uses this repository: frostyard/igloo calls the `nsl` CLI and follows its interface.

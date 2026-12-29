@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "release documentation",
+  "correction": "Update the org ADR applicability list and the maintainer guide when adding a publication path. Name new credentials and snapshot checks, and distinguish a docs merge from a tagged package becoming installable.",
+  "evidence": "Blocking review of 1c6afca: the org ADR list excluded distro packages, the release guide omitted the APT token and deb checks, and the install guide implied availability before publication.",
+  "promoted_to": "AGENTS.md"
+}
