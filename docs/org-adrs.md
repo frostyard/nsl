@@ -3,7 +3,6 @@
 Conventions this repository follows that are decided at the org level are
 recorded as ADRs in
 [frostyard/core](https://github.com/frostyard/core/tree/main/docs/adr).
-The ones that bind nsl:
 
 - [ADR-0009 — Single public artifact origin](https://github.com/frostyard/core/blob/main/docs/adr/0009-single-artifact-origin-repository-frostyard-org.md) — `repository.frostyard.org` serves nsl's deb; ADR-0055 supersedes the original Debian paths with `/debian/`
 - [ADR-0011 — Frostyard-prefixed package names](https://github.com/frostyard/core/blob/main/docs/adr/0011-frostyard-prefixed-package-names.md) — the package is `frostyard-nsl`, the command is `/usr/bin/nsl`, and GoReleaser uses nFPM's conventional filename
