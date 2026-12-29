@@ -38,7 +38,8 @@ install VM images, provision host prerequisites, change device permissions or
 group membership, or remove machine state on uninstall. Direct release
 downloads remain available.
 
-Homebrew remains available when nsl is also installed as a system package.
+Homebrew remains available when nsl is also installed as a system package
+([ADR-0027](0027-publish-the-nsl-deb.md)).
 On hosts that install that package at `/usr/bin/nsl`, a per-user handoff
 stops the user's VMs and their helpers and changes owned menu entries to use
 that path before the user removes the cask. The package manager does not

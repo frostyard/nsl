@@ -31,6 +31,20 @@ jobs:
             echo "::error::HOMEBREW_TAP_TOKEN must be available to nsl with Contents and Pull requests write access to frostyard/homebrew-tap."
             exit 1
           fi
+      - name: Require APT publishing token for stable tags
+        id: apt
+        env:
+          APT_PUBLISH_TOKEN: ${{ secrets.APT_PUBLISH_TOKEN }}
+        run: |
+          # Use the same stable tag format as .github/changelog.json.
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            exit 0
+          fi
+          if [[ -z "$APT_PUBLISH_TOKEN" ]]; then
+            echo "::error::Share the org secret APT_PUBLISH_TOKEN with frostyard/nsl before tagging a stable release."
+            exit 1
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
       # mise.toml and mise.lock pin every tool the gates run beyond Go (frostyard/core
       # ADR-0043): this installs the locked golangci-lint and Node that make ci
       # runs, checksum-verified. Go still comes from setup-go (go.mod).
@@ -71,3 +85,15 @@ jobs:
           subject-path: |
             dist/checksums.txt
             dist/*.tar.gz
+            dist/*.deb
+      # The publisher verifies the attested deb, publishes it to both suites
+      # and runs an install canary before it asks snosi to build. Requesting
+      # publication is not proof that the package is live.
+      - name: Request APT publication
+        if: steps.apt.outputs.publish == 'true'
+        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
+        with:
+          token: ${{ secrets.APT_PUBLISH_TOKEN }}
+          repository: frostyard/apt-publisher
+          event-type: publish-deb
+          client-payload: '{"repo": "${{ github.repository }}", "tag": "${{ github.ref_name }}"}'

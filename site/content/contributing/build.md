@@ -18,39 +18,54 @@ make ci       # what CI runs: verify, race-enabled tests with coverage, cross bu
 
 You can run the unit tests without root or a VM. They use fake tools and local processes.
 
-### Releases and the Homebrew tap
+### Releases, Homebrew and APT
 
 `make bump` tags the next stable version from a clean, verified `main`.
-The release workflow uses GoReleaser Pro to publish the Linux archives and
-generate `Casks/nsl.rb` for
-[`frostyard/homebrew-tap` ↗](https://github.com/frostyard/homebrew-tap).
-GoReleaser commits the cask to a `bump/nsl-VERSION` branch of the tap and opens
-a pull request into the tap's `main`; the tap serves the new release once a
-maintainer merges it. GoReleaser only warns when GitHub refuses the pull request,
-so check the tap for it after each release. Snapshots and prerelease tags do not
-update the stable cask.
-Both workflows pin GoReleaser Pro to one exact version. The
-release-config job renders the cask in snapshot mode, and
-`scripts/check-cask.py` refuses a cask that Homebrew's
-`Cask/ZapNotRequired` cop refuses. Bump the exact pin in both
-workflows together.
+GoReleaser Pro publishes the Linux archives and the amd64 `frostyard-nsl`
+deb as GitHub release assets. The workflow attests the assets and their
+checksums. A stable `vX.Y.Z` tag also updates Homebrew and requests APT
+publication:
 
-The workflow needs the `GORELEASER_KEY` and `HOMEBREW_TAP_TOKEN` secrets.
-`HOMEBREW_TAP_TOKEN` is a fine-grained token for the tap only, with Contents and
-Pull requests write access; the workflow's `GITHUB_TOKEN` only publishes this
-repository's release and provenance. Missing tap credentials fail the workflow
-before publication.
+- GoReleaser generates `Casks/nsl.rb` for
+  [`frostyard/homebrew-tap` ↗](https://github.com/frostyard/homebrew-tap),
+  commits it to `bump/nsl-VERSION` and opens a pull request into the tap's
+  `main`. The tap serves the new release only after a maintainer merges it.
+  GoReleaser only warns if GitHub refuses the pull request; check the tap
+  after each release.
+- After attesting the deb, the workflow sends `publish-deb` to
+  [`frostyard/apt-publisher` ↗](https://github.com/frostyard/apt-publisher).
+  The publisher verifies provenance, publishes to `trixie/main` and
+  `forky/main`, and checks that the package installs from public APT.
+  Check the publisher run and both suites; success in the nsl release
+  workflow only confirms the request, not publication.
+
+Snapshots and prerelease tags do not update the stable cask or request APT
+publication. The tag workflow needs `GORELEASER_KEY` and
+`HOMEBREW_TAP_TOKEN`, a fine-grained token with Contents and Pull requests
+write access to the tap only. Before the first stable tag with the deb,
+make sure the publisher has registered `frostyard/nsl` and share the org
+`APT_PUBLISH_TOKEN` with this repository. A missing tap token, or a missing
+APT token on a stable tag, stops the workflow before publication.
+`GITHUB_TOKEN` publishes only this repository's release and provenance;
+the APT publisher owns the repository's signing and write credentials.
 
 Archive names carry no version, such as `nsl_linux_amd64.tar.gz`, because the
 [install guide](../getting-started/install.md#download-a-release) downloads
 them through `releases/latest/download/`. Keep them stable.
 
 Run `make release-check` with GoReleaser Pro when editing `.goreleaser.yaml`.
-The release-config CI job runs the same Pro configuration check.
-A Dependabot or fork pull request does not get `GORELEASER_KEY`, so the job
-skips the check there with a notice; the merge-group and main runs check it.
+The release-config CI job runs the same check and builds a snapshot.
+`scripts/check-cask.py` checks the rendered cask for Homebrew's
+`Cask/ZapNotRequired` requirement. `scripts/check-deb.sh` checks the
+package identity, group-tool dependency and installed files, and compares
+the executable with the one in the amd64 archive. Both workflows pin the same exact GoReleaser Pro version; bump the
+pin in both together. Fork and Dependabot pull requests without
+`GORELEASER_KEY` skip these checks with a notice; merge-group and main runs
+do not skip them.
+
 See [ADR-0020 ↗](https://github.com/frostyard/nsl/blob/main/docs/adr/0020-homebrew-tap-publication.md)
-for the publication decision.
+for Homebrew and [ADR-0027 ↗](https://github.com/frostyard/nsl/blob/main/docs/adr/0027-publish-the-nsl-deb.md)
+for the deb.
 
 ## The images
 

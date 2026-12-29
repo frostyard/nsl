@@ -1,5 +1,5 @@
 ---
-description: Host requirements, installing with Homebrew, downloading and verifying a release, building from source, and nsl doctor.
+description: Host requirements, installing from Frostyard APT or Homebrew, verifying a release, building from source, and nsl doctor.
 ---
 
 # Install nsl
@@ -20,7 +20,30 @@ nsl is a single binary that runs as your user. You'll need an x86-64 Linux host 
 | util-linux `unshare` and unprivileged user namespaces                                          | Launching the VM without root                         |
 | Waypipe (optional)                                                                                 | Wayland windows from machines                         |
 
-Run `nsl doctor` to find out which prerequisites you're missing. Install them with your host's own tools. nsl doesn't install host packages or change device permissions, groups or sudoers.
+Run `nsl doctor` to find out which prerequisites you're missing. nsl doesn't install host packages or change device permissions, groups or sudoers.
+
+## Install from Frostyard APT
+
+Starting with the first stable nsl release that includes the deb, the amd64
+`frostyard-nsl` package is available once publication to the
+[Frostyard APT repository ↗](https://github.com/frostyard/apt-publisher#install)
+finishes for `trixie/main` and `forky/main`. Until then, use Homebrew or a
+release tarball. On a writable Debian-based host with the repository
+configured for its suite, install the package normally:
+
+```sh
+sudo apt install frostyard-nsl
+nsl doctor
+```
+
+The package installs the host tools, but a VM still needs systemd 259 or
+newer, a user systemd session, access to KVM and vsock, and unprivileged user
+namespaces. Stock Trixie can install the package but cannot run machines:
+its systemd is too old. Snow's Trixie images use a newer systemd from Forky.
+On image-based Snow and Snowfield, use the system copy if your image
+includes it, and update it through the OS. If you already use the Homebrew
+copy, [switch to the system install](#switch-from-homebrew-to-a-system-install)
+before removing the cask.
 
 ## Install with Homebrew
 
@@ -146,6 +169,6 @@ Next, [create your first machine](first-machine.md).
 
 ## Uninstall
 
-Run `nsl shutdown` before removing the CLI. For Homebrew, run `brew uninstall --cask frostyard/tap/nsl`. For the tarball installation above, remove `~/.local/bin/nsl`; if you installed it elsewhere, remove that binary instead. You can also delete the downloaded tarball, checksums and unpacked copy.
+Run `nsl shutdown` before removing the CLI. If you installed the deb yourself on a writable host, run `sudo apt remove frostyard-nsl`. For Homebrew, run `brew uninstall --cask frostyard/tap/nsl`. For the tarball installation above, remove `~/.local/bin/nsl`; if you installed it elsewhere, remove that binary instead. You can also delete the downloaded tarball, checksums and unpacked copy.
 
-Both methods leave your machines and state in `NSL_HOME`, along with your separate `nsl.conf` settings. See [where state lives](../guides/storage.md#where-state-lives). To delete machines too, [remove them](../guides/machines.md#remove-a-machine) with nsl before uninstalling.
+All of these methods leave your machines and state in `NSL_HOME`, along with your separate `nsl.conf` settings. See [where state lives](../guides/storage.md#where-state-lives). To delete machines too, [remove them](../guides/machines.md#remove-a-machine) with nsl before uninstalling.

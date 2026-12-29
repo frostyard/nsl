@@ -17,13 +17,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
+RELEASE = ROOT / ".github/workflows/release.yml"
 JOB = "release-config"
 STEP = "Decide on release validation"
 KEYED_STEPS = (
     "- uses: actions/setup-go@",
     "- uses: goreleaser/goreleaser-action@",
-    "- name: Render the Homebrew cask",
-    "- name: Check the Homebrew cask",
+    "- name: Render the release snapshot",
+    "- name: Check the Homebrew cask and deb",
 )
 
 
@@ -67,22 +68,22 @@ def step_text(job, name):
     raise AssertionError(f"no step {name!r}")
 
 
-def run_script(job):
-    """Return the dedented `run: |` script of the decision step."""
+def run_script(job, name=STEP):
+    """Return the dedented `run: |` script of a named step."""
     step = step_blocks(job)
     target = None
     for block in step:
-        if block[0].strip() == f"- name: {STEP}":
+        if block[0].strip() == f"- name: {name}":
             target = block
             break
     if target is None:
-        raise AssertionError(f"no step {STEP!r}")
+        raise AssertionError(f"no step {name!r}")
     for index, line in enumerate(target):
         match = re.match(r"^(\s*)run:\s*\|\s*$", line)
         if not match:
             continue
         return textwrap.dedent("\n".join(block_of(target, index, len(match.group(1)))))
-    raise AssertionError(f"step {STEP!r} has no run: | block")
+    raise AssertionError(f"step {name!r} has no run: | block")
 
 
 class ReleaseConfig(unittest.TestCase):
@@ -202,6 +203,45 @@ class ReleaseConfig(unittest.TestCase):
         self.assertEqual(len(guarded), len(KEYED_STEPS), steps)
         for marker in KEYED_STEPS:
             self.assertTrue(any(marker in line for line in guarded), (marker, guarded))
+
+
+class AptRelease(unittest.TestCase):
+    def test_only_stable_tags_with_token_request_publication(self):
+        script = run_script(RELEASE.read_text().splitlines(), "Require APT publishing token for stable tags")
+        for tag, token, code, publish in (
+            ("v0.16.0", "test-token", 0, True),
+            ("v0.16.0", "", 1, False),
+            ("v0.16.0-rc.1", "test-token", 0, False),
+            ("v0.16.0-rc.1", "", 0, False),
+        ):
+            with self.subTest(tag=tag, token=bool(token)), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "output"
+                done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "GITHUB_REF_NAME": tag,
+                    "GITHUB_OUTPUT": str(output),
+                    "APT_PUBLISH_TOKEN": token,
+                })
+                self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+                self.assertEqual(output.exists(), publish)
+                if publish:
+                    self.assertEqual(output.read_text(), "publish=true\n")
+
+    def test_dispatch_follows_deb_attestation(self):
+        text = RELEASE.read_text()
+        start = text.index("uses: actions/attest-build-provenance@")
+        request = text.index("- name: Request APT publication")
+        self.assertIn("dist/*.deb", text[start:request])
+        dispatch = step_text(text.splitlines(), "Request APT publication")
+        for marker in (
+            "if: steps.apt.outputs.publish == 'true'",
+            "token: ${{ secrets.APT_PUBLISH_TOKEN }}",
+            "repository: frostyard/apt-publisher",
+            "event-type: publish-deb",
+            'client-payload: \'{"repo": "${{ github.repository }}", "tag": "${{ github.ref_name }}"}\'',
+        ):
+            self.assertIn(marker, dispatch)
+        self.assertNotIn("continue-on-error", dispatch)
 
 
 if __name__ == "__main__":
