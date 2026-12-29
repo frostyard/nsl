@@ -25,7 +25,7 @@ nsl gives you persistent Linux machines on a Linux host, as WSL does on Windows.
 
 ## Requirements
 
-An x86-64 Linux host with KVM, systemd-vmspawn from systemd 259 or newer (as in Fedora 44 and Ubuntu 26.04 LTS), QEMU with UEFI firmware, virtiofsd and membership in the `kvm` group; Waypipe adds desktop windows. `nsl doctor` checks each requirement.
+An x86-64 Linux host with KVM, systemd-vmspawn from systemd 259 or newer (as in Fedora 44 and Ubuntu 26.04 LTS), QEMU with UEFI firmware, virtiofsd and access to `/dev/kvm` and `/dev/vhost-vsock` (directly or through `kvm` membership); Waypipe adds desktop windows. `nsl doctor` checks each requirement.
 
 ## How it works
 

@@ -37,7 +37,7 @@ The shared VM boots the signed nsl VM image with systemd-vmspawn and QEMU/KVM, u
 
 The VM starts when you first need it and stops when idle. By default it can use half the host's memory and every host CPU, much like WSL. You can change those limits in [`nsl.conf`](../reference/configuration.md). The machines share the VM's resources, so adding a machine doesn't reserve another VM's worth of memory.
 
-Launching doesn't need root. nsl opens `/dev/kvm` and `/dev/vhost-vsock` through your existing `kvm` membership, inside an unprivileged user namespace, and passes them to vmspawn. `nsl` doesn't change host permissions, groups, packages or sudoers.
+Launching doesn't need root. nsl opens `/dev/kvm` and `/dev/vhost-vsock` directly if it can, or through your existing `kvm` membership if it can't, and passes the open devices to vmspawn in an unprivileged user namespace. `nsl` doesn't change host permissions, groups, packages or sudoers.
 
 ## Machines
 

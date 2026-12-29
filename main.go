@@ -240,6 +240,11 @@ func (a *app) execute(args []string) error {
 		return a.forward(rest)
 	case "_desktop":
 		return a.desktop(rest)
+	case "_check-devices":
+		if err := noArgs(); err != nil {
+			return err
+		}
+		return a.probeVMDevices()
 	case "_devices":
 		return a.devices(rest)
 	case "_launch":

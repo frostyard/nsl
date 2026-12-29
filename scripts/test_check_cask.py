@@ -43,7 +43,8 @@ cask "nsl" do
 
   caveats <<~EOS
     nsl requires an x86-64 Linux host with KVM, systemd-vmspawn, QEMU,
-    UEFI firmware, virtiofsd and membership in the kvm group.
+    UEFI firmware, virtiofsd and read-write access to /dev/kvm and /dev/vhost-vsock.
+    If you can't open both devices directly, nsl uses your kvm group membership.
     Run nsl doctor to check host prerequisites; install them with your host's tools.
     Installation guide: https://frostyard.github.io/nsl/getting-started/install/
   EOS
@@ -111,6 +112,16 @@ class CheckCask(unittest.TestCase):
         self.assertIn("python3 scripts/check-cask.py dist/homebrew/Casks/nsl.rb", test)
         self.assertIn("release --snapshot --clean", test)
 
+    def test_cask_caveat_requires_device_access_not_membership(self):
+        text = (ROOT / ".goreleaser.yaml").read_text(encoding="utf-8")
+        cask = yaml_block(text, "homebrew_casks")
+        caveat = "\n".join(line.strip() for line in yaml_block("\n".join(cask), "caveats", "|"))
+        fixture = OLD_CASK.split("  caveats <<~EOS\n", 1)[1].split("  EOS\n", 1)[0]
+        self.assertIn("requires", caveat)
+        self.assertIn("read-write access to /dev/kvm and /dev/vhost-vsock.", caveat)
+        self.assertIn("If you can't open both devices directly, nsl uses your kvm group membership.", caveat)
+        self.assertEqual(caveat, "\n".join(line.strip() for line in fixture.splitlines()))
+
     def test_cask_publishes_by_tap_pull_request(self):
         # The tap's main branch accepts changes only through a pull request
         # (ADR-0020): the cask goes to a release branch and a pull request.
@@ -143,11 +154,11 @@ class CheckCask(unittest.TestCase):
         self.assertIn("HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", text[release:])
 
 
-def yaml_block(text, key):
-    """Return the lines nested under the first `key:` line of a YAML text."""
+def yaml_block(text, key, marker=""):
+    """Return lines nested under `key:`, optionally followed by a block marker."""
     lines = text.splitlines()
     for index, line in enumerate(lines):
-        match = re.match(r"^(\s*)(?:- )?" + re.escape(key) + r":\s*$", line)
+        match = re.match(r"^(\s*)(?:- )?" + re.escape(key) + r":\s*" + re.escape(marker) + r"\s*$", line)
         if not match:
             continue
         indent = len(match.group(1))

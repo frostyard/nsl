@@ -13,10 +13,10 @@ vmspawn's flags change between systemd releases. qcow2 disks (`--image-format`, 
 
 Run every nsl VM with systemd-vmspawn and QEMU under a systemd user unit. Lima remains only an image-build tool.
 
-- **Launch** through the rootless named-device-descriptor path: open `/dev/kvm` and `/dev/vhost-vsock` under the `kvm` group, then run vmspawn in an unprivileged user namespace that maps the user to themselves.
+- **Launch** through the rootless named-device-descriptor path: open `/dev/kvm` and `/dev/vhost-vsock` directly if possible, falling back to the `kvm` group otherwise, then run vmspawn in an unprivileged user namespace that maps the user to themselves.
 - **Host floor:** systemd 259. Launch passes only flags that vmspawn 259 accepts. It omits `--user`: the namespace keeps the user's UID, so every release from 259 on already runs vmspawn in the user's service manager. `doctor` and launch fail on an older vmspawn and name both versions.
 - **Disks** are raw files, because vmspawn 259 attaches no other format. The root is a copy of the cached VM image, cloned where the filesystem shares extents, otherwise copied without its holes and zero blocks, then extended to 16 GiB. The data disk is a sparse file that grows by extension. vmspawn names the raw format to QEMU, so nothing a guest writes to a disk can make QEMU open another file.
-- **Group membership:** doctor and launch check the host account database before invoking `sg` or `newgrp`, so a non-member gets instructions to join `kvm` instead of a password prompt. Use host `getent` and `id` for NSS lookups: release binaries disable cgo, so Go's `os/user` would read only local files. Query the named account's groups so membership added since login takes effect immediately.
+- **Group membership:** if direct read-write opens fail, doctor and launch check the host account database before invoking `sg` or `newgrp`, so a non-member gets instructions to sign in at the computer or join `kvm` instead of a password prompt. nsl relies on host device permissions, not on the session's reported type. Use host `getent` and `id` for NSS lookups: release binaries disable cgo, so Go's `os/user` would read only local files. Query the named account's groups so membership added since login takes effect immediately.
 - **Identity:** supply the VM's ID, the host UID and primary GID, and a unique public SSH key through a systemd credential. The VM binds that identity on first boot and rejects a different one later. Private keys stay on the host.
 - **Uniqueness:** give each VM its own unit names and vsock CID, and control a unit only after its description names the VM's ID.
 - **Transport:** SSH over vsock, with SSH, terminal and Waypipe implementations kept external.
@@ -26,7 +26,7 @@ Run every nsl VM with systemd-vmspawn and QEMU under a systemd user unit. Lima r
 ## Consequences
 
 - nsl owns lifecycle, readiness and forwarding behavior, which need failure and multi-VM tests.
-- Host systemd-vmspawn from systemd 259 or newer, vhost-vsock access through `kvm`, and user namespaces are prerequisites. Tested hosts run systemd 261 and 262 on x86-64. Each new floor needs an acceptance run on a host that ships it.
+- Host systemd-vmspawn from systemd 259 or newer, read-write access to both host VM devices, and user namespaces are prerequisites. Tested hosts run systemd 261 and 262 on x86-64. Each new floor needs an acceptance run on a host that ships it.
 - `doctor` cannot ask vmspawn 259 which firmware it would select. It lists vmspawn's firmware descriptors and applies the selection rules of systemd 259 to 262 itself.
 - Without shared extents, as on ext4, each fresh root writes the image's non-zero blocks, about 1 GB of the 2.9 GB image: at creation, after `update` and on `recover`, for the shared VM and each isolated one. On btrfs and XFS the copy shares the image's blocks.
 - `qemu-img` is no longer a prerequisite. A raw disk has no metadata to verify, so the data disk check is its ownership, type and size.

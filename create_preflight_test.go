@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	missingKVM  = "kvm group membership (ask an administrator to run: sudo usermod -aG kvm 'u'; then retry nsl; no new login needed)"
+	missingKVM  = "not a member of kvm; sign in at the computer on a host that grants local access, or join the kvm group for SSH (ask an administrator to run: sudo usermod -aG kvm 'u'; then retry nsl; no new login needed)"
 	oldSystemd  = "systemd 259 or newer (systemd-vmspawn is from systemd 258)"
 	prerequisit = "missing VM prerequisite: "
 )
@@ -39,7 +39,7 @@ func TestCreateChecksVMPrerequisitesBeforeDownloading(t *testing.T) {
 				a := c.app
 				breakHost(runner, fault)
 				err := a.execute(args)
-				if err == nil || err.Error() != prerequisit+want {
+				if err == nil || !strings.HasPrefix(err.Error(), prerequisit) || !strings.Contains(err.Error(), want) {
 					t.Fatal(err)
 				}
 				if d.requests != 0 {
@@ -100,7 +100,7 @@ func TestCreateWithARunningSharedVMNeedsNoLaunchButIsolatedDoes(t *testing.T) {
 	// An isolated machine always needs a launch on the same host.
 	before := d.requests
 	err = a.execute([]string{"create", "iso", "--distro", "debian:13", "--isolated"})
-	if err == nil || err.Error() != prerequisit+missingKVM {
+	if err == nil || !strings.HasPrefix(err.Error(), prerequisit) || !strings.Contains(err.Error(), missingKVM) {
 		t.Fatal(err)
 	}
 	if d.requests != before {
