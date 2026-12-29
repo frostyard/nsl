@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "CLI documentation",
+  "correction": "Describe which part of a generated launch command the handoff matches: edits after the --cd prefix survive retargeting, while changes that break the prefix match are skipped. Do not report skipped entries as ready.",
+  "evidence": "Blocking review of 4f474ee; TestMigrateToSystemStopsSharedAndIsolatedAndRetargetsOwnedLaunchers covers edits on both sides of the prefix boundary.",
+  "promoted_to": ""
+}

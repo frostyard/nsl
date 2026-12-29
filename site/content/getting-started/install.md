@@ -45,6 +45,41 @@ brew update
 brew upgrade --cask frostyard/tap/nsl
 ```
 
+## Switch from Homebrew to a system install
+
+Once you have the system package installed, run `/usr/bin/nsl doctor` to see
+which copy comes first on PATH. Use the full path: the old Homebrew binary
+can hide the system copy.
+
+Save your work and close machine shells and windows. In your normal desktop
+login (not with `sudo`), run:
+
+```sh
+/usr/bin/nsl migrate-to-system
+```
+
+Use the same `NSL_HOME` and `XDG_DATA_HOME` you used with Homebrew. If you
+use more than one state directory, repeat the command for each. The command
+stops the VMs and their helpers. It updates an owned menu entry when
+`TryExec` is an absolute path to `nsl` and `Exec` starts with that same path
+followed by `run -m NAME --cd`. Edits to the directory, app command or
+arguments after `--cd` stay in place; entries that no longer match are skipped.
+It keeps your machines, data and settings. Don't start a machine again until
+the switch is finished. If it fails, fix the reported problem and rerun it
+before removing the cask.
+
+Once the command succeeds for every affected user, remove just the nsl cask:
+
+```sh
+brew uninstall --cask frostyard/tap/nsl
+```
+
+Open a new terminal if your shell remembers the old path.
+Replace any old SSH config block with fresh output from `nsl ssh-config NAME`.
+Refresh a skipped menu entry with `nsl app add -m NAME APP` if needed.
+If you roll back to a host without `/usr/bin/nsl`, reinstall the Homebrew
+cask and refresh the menu entries the same way.
+
 ## Download a release
 
 Each release has tarballs for `linux_amd64` and `linux_arm64`, a `checksums.txt`, and GitHub build provenance. The files have the same names in every release, so these steps always fetch the newest one. Use `linux_amd64` on the supported x86-64 hosts, as below.

@@ -400,6 +400,7 @@ func (a *app) ownedEntry(path string, m *machineRecord, app string) (*desktopEnt
 	if entry.Machine != m.Name || entry.MachineID != m.ID || entry.App == "" || (app != "" && entry.App != app) {
 		return nil, false, nil
 	}
+	entry.hostContent, entry.hostMode = b, st.Mode()
 	return entry, true, nil
 }
 
@@ -567,9 +568,11 @@ func (a *app) nslPath() string {
 type desktopEntry struct {
 	Name, GenericName, Comment, Icon, Categories, Keywords, StartupWMClass string
 	MimeType                                                               string
-	Exec, Path                                                             string
+	Exec, TryExec, Path                                                    string
 	Terminal                                                               bool
 	Machine, MachineID, App                                                string // nsl's markers
+	hostContent                                                            []byte
+	hostMode                                                               os.FileMode
 }
 
 // readDesktopGroup reads the unlocalized keys of the entry's first group,
@@ -634,7 +637,7 @@ func readDesktopGroup(content []byte) (map[string]string, error) {
 func desktopEntryOf(values map[string]string) *desktopEntry {
 	return &desktopEntry{Name: values["Name"], GenericName: values["GenericName"], Comment: values["Comment"],
 		Icon: values["Icon"], Categories: values["Categories"], Keywords: values["Keywords"],
-		StartupWMClass: values["StartupWMClass"], MimeType: values["MimeType"], Exec: values["Exec"], Path: values["Path"],
+		StartupWMClass: values["StartupWMClass"], MimeType: values["MimeType"], Exec: values["Exec"], TryExec: values["TryExec"], Path: values["Path"],
 		Terminal: values["Terminal"] == "true", Machine: values["X-Nsl-Machine"],
 		MachineID: values["X-Nsl-Machine-ID"], App: values["X-Nsl-App"]}
 }
