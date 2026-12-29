@@ -23,6 +23,10 @@ are rejected. Write the effect for the person using nsl, in plain words.
 
 Fragments are public: no agent names, handles or accounts.
 
+For a breaking change, say what stops working, who is affected, and what to
+do before or after upgrading. Keep the `!` in the commit subject for the
+version bump; it does not add text to the written notes ([ADR-0026](../docs/adr/0026-put-breaking-changes-in-written-release-notes.md)).
+
 ## The check
 
 The check covers the CLI, the VM and machine images, and distribution packaging,
