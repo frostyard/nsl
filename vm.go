@@ -673,6 +673,10 @@ func (a *app) stopVM(v *vmRecord) error {
 
 // shutdown stops every machine and every nsl VM.
 func (a *app) shutdown() error {
+	return a.stopVMs(a.stopVM)
+}
+
+func (a *app) stopVMs(stop func(*vmRecord) error) error {
 	all, err := a.allVMs()
 	if err != nil {
 		return err
@@ -681,7 +685,7 @@ func (a *app) shutdown() error {
 	for _, v := range all {
 		l, v, err := a.lockVM(v)
 		if err == nil {
-			err = a.stopVM(v)
+			err = stop(v)
 			unlock(l)
 		}
 		errs = append(errs, err)
@@ -965,6 +969,7 @@ func (a *app) firmware() (string, error) {
 }
 
 func (a *app) doctor() error {
+	a.reportNSLCopies()
 	failed, vmspawn := false, false
 	for _, tool := range []string{"systemd-vmspawn", "systemd-run", "systemctl", "qemu-system-x86_64", "ssh", "ssh-keygen", "getent", "id", a.groupSwitch, "unshare", "/usr/libexec/virtiofsd", "/usr/lib/systemd/systemd-ssh-proxy"} {
 		p, err := exec.LookPath(tool)

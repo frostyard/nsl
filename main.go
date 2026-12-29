@@ -152,6 +152,7 @@ func usage(w io.Writer) {
   app remove [-m NAME] APP
   app list [-m NAME]
   shutdown
+  migrate-to-system
   update [--offline]
   update --image FILE --digest sha256:HEX
   config [--json]
@@ -208,6 +209,11 @@ func (a *app) execute(args []string) error {
 			return err
 		}
 		return a.shutdown()
+	case "migrate-to-system":
+		if err := noArgs(); err != nil {
+			return err
+		}
+		return a.migrateToSystem()
 	case "recover":
 		return a.recover(rest)
 	case "resize":

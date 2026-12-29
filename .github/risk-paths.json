@@ -213,6 +213,11 @@
       "why": "boot chain: launches the VM and replaces its root in recover"
     },
     {
+      "glob": "migrate.go",
+      "level": "L2",
+      "why": "destructive operations: the per-user handoff stops VMs and rewrites owned menu entries"
+    },
+    {
       "glob": "machines.go",
       "level": "L1",
       "why": "destructive operations: machine removal, including an isolated machine's VM"

@@ -19,6 +19,7 @@ Run `nsl help` for a quick command summary. For commands that take a machine nam
 | [`nsl start NAME`](../guides/machines.md#start-stop-and-idle) | Start a machine, and its VM if needed, and wait for readiness. |
 | [`nsl stop NAME`](../guides/machines.md#start-stop-and-idle) | Stop one machine and keep all its state. |
 | [`nsl shutdown`](../guides/machines.md#start-stop-and-idle) | Stop every machine and every nsl VM, isolated ones included. |
+| [`nsl migrate-to-system`](../getting-started/install.md#switch-from-homebrew-to-a-system-install) | Stop your nsl VMs and update their menu entries to point to `/usr/bin/nsl` before uninstalling the cask. |
 | [`nsl remove NAME [--yes]`](../guides/machines.md#remove-a-machine) | Preview, then permanently remove a stopped machine. |
 
 ## Archives

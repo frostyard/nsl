@@ -16,6 +16,7 @@ Mechanisms: [lifecycle](../design/lifecycle.md). Related contracts: the [agent p
 | `nsl start NAME` | Start a machine, and its VM if needed, and wait for readiness. |
 | `nsl stop NAME` | Stop one machine and preserve all state. |
 | `nsl shutdown` | Stop every running machine and every nsl VM, isolated ones included. |
+| `nsl migrate-to-system` | Stop this user’s nsl VMs and forwarders and repoint owned menu entries to `/usr/bin/nsl` before removing the Homebrew cask. |
 | `nsl export NAME FILE` | Write an archive of a stopped machine; never overwrite. |
 | `nsl import NAME FILE [--isolated]` | Verify and import an archive under an unused name. |
 | `nsl remove NAME [--yes]` | Preview, then permanently remove a stopped machine. |
@@ -117,6 +118,12 @@ Machine names start with a lowercase ASCII letter, then lowercase letters, digit
 - `doctor` MUST fail when systemd-vmspawn lists no firmware that launch's `--secure-boot=no` selects. It reads the descriptors vmspawn lists, in vmspawn's order, and accepts the first that systemd 259 to 262 would all select: UEFI with an NVRAM template, an x86-64 q35 target, and neither Secure Boot nor enrolled keys. vmspawn 259 cannot describe its choice, and the list succeeds when there is no firmware.
 - VM launch MUST pass only flags that systemd 259's vmspawn accepts, and both VM disks MUST be raw.
 - `doctor` and VM launch MUST check `kvm` membership in the host account database before invoking `sg` or `newgrp`. Missing membership MUST produce instructions to join the group and skip the group switch; lookup failures MUST be reported separately. Membership added since login MUST be recognized. Doctor MUST still probe device access when membership is confirmed.
+
+### Switching from Homebrew to the system binary
+
+- When both `/usr/bin/nsl` and the Homebrew cask's `bin/nsl` exist, `doctor` MUST identify both, show which `nsl` PATH selects, and explain how to hand off and uninstall the cask. This is informational, not a failed prerequisite.
+- `migrate-to-system` MUST require an executable `/usr/bin/nsl` before stopping units or editing launchers. It MUST use the shutdown path for every VM of the current state directory, including isolated VMs, and stop any remaining owned forwarder before touching launchers.
+- The handoff MUST replace only the executable in the generated `Exec` and `TryExec` of a matching nsl-owned menu entry, checking its machine ID, file ownership and name. Both fields MUST use the fixed system path, not PATH. No package is removed or installed by this command. It MUST NOT rewrite VM or machine state or change the agent protocol. See [ADR-0020](../adr/0020-homebrew-tap-publication.md).
 
 ### State, ownership and locking
 

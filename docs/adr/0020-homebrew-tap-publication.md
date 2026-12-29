@@ -38,6 +38,13 @@ install VM images, provision host prerequisites, change device permissions or
 group membership, or remove machine state on uninstall. Direct release
 downloads remain available.
 
+Homebrew remains available when nsl is also installed as a system package.
+On hosts that install that package at `/usr/bin/nsl`, a per-user handoff
+stops the user's VMs and their helpers and changes owned menu entries to use
+that path before the user removes the cask. The package manager does not
+perform the handoff: it would have to reach into each user's systemd session
+and state. Both installs use the same state and agent protocol.
+
 Name release archives `nsl_OS_ARCH.tar.gz`, without the version, beside the
 existing `checksums.txt`. The install guide then downloads through GitHub's
 `releases/latest/download/` URLs and names no release, so it cannot fall
@@ -88,6 +95,7 @@ pins every archive by checksum.
 - [GoReleaser Homebrew casks](https://goreleaser.com/customization/publish/homebrew_casks/)
 - [Release configuration](../../.goreleaser.yaml)
 - [Release workflow](../../.github/workflows/release.yml)
-- [Install guide](../../site/content/getting-started/install.md)
+- [Install and handoff guide](../../site/content/getting-started/install.md#switch-from-homebrew-to-a-system-install)
+- [CLI contract](../specs/cli.md)
 - [Implementation plan, Phase 10](https://github.com/frostyard/nsl/blob/e617966e80f6534aa6525f016def59ab58c1d864/docs/plans/shared-vm-implementation.md#phase-10--publication-and-release)
 - [ADR-0005 — systemd-vmspawn](0005-vmspawn-and-nspawn-images.md)
