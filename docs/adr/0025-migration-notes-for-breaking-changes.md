@@ -1,6 +1,6 @@
 # 0025 — Migration notes for breaking changes
 
-- **Status:** Accepted
+- **Status:** Accepted; amended in part by [ADR-0026](0026-put-breaking-changes-in-written-release-notes.md)
 - **Date:** 2026-11-18
 
 ## Context

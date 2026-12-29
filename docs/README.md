@@ -17,7 +17,8 @@ The binary implements the whole CLI contract: machines in the shared VM or, isol
 
 ### Decisions
 
-- [0025 — Migration notes for breaking changes](adr/0025-migration-notes-for-breaking-changes.md)
+- [0025 — Migration notes for breaking changes](adr/0025-migration-notes-for-breaking-changes.md) *(amended in part by [0026](adr/0026-put-breaking-changes-in-written-release-notes.md))*
+- [0026 — Put breaking changes in written release notes](adr/0026-put-breaking-changes-in-written-release-notes.md)
 - [0024 — Adopt the frostyard repository baseline](adr/0024-adopt-the-repository-baseline.md)
 - [0023 — Local problem records](adr/0023-local-problem-records.md)
 - [0022 — Desktop menu entries for machine applications](adr/0022-desktop-menu-entries.md)

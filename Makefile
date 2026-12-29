@@ -1,4 +1,4 @@
-.PHONY: build agent test fmt lint lint-version-check verify-template corrections-base verify check ci clean release-check bump site site-serve
+.PHONY: build agent test fmt lint lint-version-check verify-template corrections-base verify check ci clean release-check bump site site-serve changelog-advisory changelog-check test-changelog
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
@@ -137,3 +137,18 @@ site-serve: $(SITE_VENV)/bin/properdocs
 clean:
 	go clean
 	rm -f build/nsl build/nsl-agent build/nsl-linux-amd64 build/nsl-linux-arm64
+
+# Advisory changelog-fragment findings; never fails the gate.
+changelog-advisory:
+	@if [ -n "$(BASE)" ] && [ -f .github/changelog.json ]; then \
+		node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --advisory || echo "changelog: advisory check failed (non-gating)"; \
+	else echo "changelog: no BASE or no manifest; advisory check skipped"; fi
+
+# Strict local fragment check against BASE
+changelog-check:
+	@if [ -z "$(BASE)" ]; then echo "changelog-check requires BASE=<ref>"; exit 2; fi
+	node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --strict
+
+# Strict fixture suite of the changelog tool
+test-changelog:
+	node --test scripts/test-changelog.mjs

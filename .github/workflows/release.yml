@@ -43,13 +43,25 @@ jobs:
           cache: false
       - name: Verify tagged source
         run: make ci
+      # Optional curated release notes. The helper prints a bare
+      # --release-notes argument only for a stable tag with a previous
+      # reachable stable tag and a populated valid render; the args expression
+      # inserts the separating space only when it is present. Otherwise the
+      # args stay exactly release --clean and the generated notes remain.
+      - name: Select curated release notes
+        id: notes
+        run: |
+          if ! extra=$(scripts/release-notes.sh .github/changelog.json stable "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP"); then
+            extra=
+          fi
+          printf 'extra=%s\n' "$extra" >> "$GITHUB_OUTPUT"
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser-pro
           # Exact pin: v2.20.6 renders `zap :not_required`. The range resolved to v2.19.0,
           # whose comment Homebrew refuses. Keep the release-config pin in ci.yml in sync; bump both together.
           version: v2.20.6
-          args: release --clean
+          args: release --clean${{ steps.notes.outputs.extra != '' && format(' {0}', steps.notes.outputs.extra) || '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
