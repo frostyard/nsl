@@ -89,6 +89,21 @@ func TestInGroupRestoresThePrimaryGroupWithEitherTool(t *testing.T) {
 	}
 }
 
+func TestDoctorNamesDebian14PackageWhenGroupSwitcherIsMissing(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	a, f := testApp(t)
+	var out bytes.Buffer
+	a.out = &out
+	f.blocking = func(_ context.Context, _ string, _ []string) (bool, error) { return true, nil }
+	if err := a.doctor(); err == nil {
+		t.Fatal("doctor passed without its tools")
+	}
+	const want = "MISSING sg, or util-linux newgrp (on Debian 14: util-linux-extra)\n"
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("want %q in:\n%s", want, out.String())
+	}
+}
+
 func TestDoctorChecksSystemdAndTheFirmwareLaunchSelects(t *testing.T) {
 	dir := t.TempDir()
 	base := `{"description":"UEFI firmware","interface-types":["uefi"],"mapping":{"device":"flash","executable":{"filename":"/fw/NAME.fd","format":"raw"},"nvram-template":{"filename":"/fw/VARS.fd","format":"raw"}},"targets":[{"architecture":"x86_64","machines":["pc-i440fx-*","pc-q35-*"]}],"features":["acpi-s3"],"tags":[]}`
