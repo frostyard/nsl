@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "host prerequisites and Homebrew",
+  "correction": "When host prerequisites change, update the GoReleaser Homebrew cask caveat and its fixture as well as the README and site. Require device access, not kvm membership, when the CLI first tries direct opens.",
+  "evidence": "Ticket 988 delivery review blocked the change because the cask caveat and its fixture still required kvm membership. The caveat test fails against the old release text.",
+  "promoted_to": ""
+}

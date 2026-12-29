@@ -68,7 +68,8 @@ homebrew_casks:
           archive's line in that release's `checksums.txt`.
     caveats: |
       nsl requires an x86-64 Linux host with KVM, systemd-vmspawn, QEMU,
-      UEFI firmware, virtiofsd and membership in the kvm group.
+      UEFI firmware, virtiofsd and read-write access to /dev/kvm and /dev/vhost-vsock.
+      If you can't open both devices directly, nsl uses your kvm group membership.
       Run nsl doctor to check host prerequisites; install them with your host's tools.
       Installation guide: https://frostyard.github.io/nsl/getting-started/install/
 changelog:

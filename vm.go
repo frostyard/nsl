@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -541,19 +540,20 @@ func (a *app) launchVM(v *vmRecord, state string, autostart bool) error {
 	if err = a.saveVM(v); err != nil {
 		return err
 	}
-	script := "exec " + shellQuote(a.self) + " _devices " + v.ID
-	args := append([]string{"--user", "--quiet", "--unit=" + vmUnit(v), "--description=" + vmDescription(v), "--collect",
+	args := []string{"--user", "--quiet", "--unit=" + vmUnit(v), "--description=" + vmDescription(v), "--collect",
 		"--property=Type=exec", "--property=TimeoutStopSec=30", "--property=KillMode=mixed",
-		"--setenv=NSL_HOME=" + a.home, "--setenv=NSL_DEBUG=" + os.Getenv("NSL_DEBUG"), "--"}, a.inGroup("kvm", script)...)
+		"--setenv=NSL_HOME=" + a.home, "--setenv=NSL_DEBUG=" + os.Getenv("NSL_DEBUG"), "--", a.self, "_devices", v.ID}
 	return a.call(nil, a.err, "systemd-run", args...)
 }
 
-// requireLaunchPrerequisites checks what a VM launch needs from the host: kvm
-// group membership and a vmspawn new enough for launch's flags. It changes
-// nothing. launchVM keeps calling it, so a passed preflight never replaces it.
+// requireLaunchPrerequisites checks device access (or eligibility for the
+// existing group path) and vmspawn's version. The launch unit still has to
+// open both devices under its own credentials.
 func (a *app) requireLaunchPrerequisites() error {
-	if err := a.requireKVMGroup(); err != nil {
-		return fmt.Errorf("missing VM prerequisite: %w", err)
+	if err := a.probeVMDevices(); err != nil {
+		if groupErr := a.requireKVMGroup(); groupErr != nil {
+			return fmt.Errorf("missing VM prerequisite: %w", a.deviceAccessError(err, groupErr))
+		}
 	}
 	if _, err := a.requireSystemd(); err != nil {
 		return fmt.Errorf("missing VM prerequisite: %w", err)
@@ -589,7 +589,7 @@ func (a *app) requireKVMGroup() error {
 		}
 	}
 	if !slices.Contains(groups, group[2]) {
-		return fmt.Errorf("kvm group membership (ask an administrator to run: sudo usermod -aG kvm %s; then retry nsl; no new login needed)", shellQuote(a.user))
+		return errors.New("not a member of kvm")
 	}
 	return nil
 }
@@ -761,33 +761,74 @@ func (a *app) recover(args []string) error {
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 
+var vmDevicePaths = [...]string{"/dev/kvm", "/dev/vhost-vsock"}
+
+func (a *app) openVMDevices() ([]*os.File, error) {
+	var files []*os.File
+	for _, path := range vmDevicePaths {
+		f, err := os.OpenFile(filepath.Join(a.hostRoot, path), os.O_RDWR, 0)
+		if err != nil {
+			closeVMDevices(files)
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	return files, nil
+}
+
+func closeVMDevices(files []*os.File) {
+	for _, f := range files {
+		f.Close()
+	}
+}
+
+func (a *app) probeVMDevices() error {
+	files, err := a.openVMDevices()
+	closeVMDevices(files)
+	return err
+}
+
+const kvmGroupSwitchTools = "sg, or util-linux newgrp (on Debian 14: util-linux-extra)"
+
+func (a *app) deviceAccessError(direct, fallback error) error {
+	return fmt.Errorf("KVM/vsock access: %w; group fallback: %w; sign in at the computer on a host that grants local access, or join the kvm group for SSH (ask an administrator to run: sudo usermod -aG kvm %s; then retry nsl; no new login needed)", direct, fallback, shellQuote(a.user))
+}
+
 func (a *app) devices(args []string) error {
-	if len(args) != 1 || !protocol.ValidID(args[0]) {
+	viaGroup := len(args) == 2 && args[1] == "--group"
+	if (len(args) != 1 && !viaGroup) || !protocol.ValidID(args[0]) {
 		return errors.New("internal device launch requires a VM")
 	}
-	account, err := user.LookupId(strconv.Itoa(a.uid))
+
+	// Open in the service, not just in the caller: the user manager can
+	// have different groups, and seat access can change after preflight.
+	files, err := a.openVMDevices()
 	if err != nil {
-		return err
+		if viaGroup {
+			return fmt.Errorf("opening devices through kvm: %w", err)
+		}
+		if groupErr := a.requireKVMGroup(); groupErr != nil {
+			return a.deviceAccessError(err, groupErr)
+		}
+		script := "exec " + shellQuote(a.self) + " _devices " + args[0] + " --group"
+		argv := a.inGroup("kvm", script)
+		bin, groupErr := exec.LookPath(argv[0])
+		if groupErr != nil {
+			return a.deviceAccessError(err, fmt.Errorf("need %s: %w", kvmGroupSwitchTools, groupErr))
+		}
+		return syscall.Exec(bin, argv, os.Environ())
 	}
-	group, err := user.LookupGroupId(account.Gid)
-	if err != nil {
-		return err
+	defer closeVMDevices(files)
+
+	argv := []string{"unshare", "--user", "--map-current-user", "--keep-caps", a.self, "_launch", args[0]}
+	if viaGroup {
+		// Restore the account's primary group after opening through kvm.
+		script := "exec unshare --user --map-current-user --keep-caps " + shellQuote(a.self) + " _launch " + args[0]
+		argv = a.inGroup(a.group, script)
 	}
-	kvm, err := os.OpenFile("/dev/kvm", os.O_RDWR, 0)
-	if err != nil {
-		return err
-	}
-	defer kvm.Close()
-	vsock, err := os.OpenFile("/dev/vhost-vsock", os.O_RDWR, 0)
-	if err != nil {
-		return err
-	}
-	defer vsock.Close()
-	script := "exec unshare --user --map-current-user --keep-caps " + shellQuote(a.self) + " _launch " + args[0]
-	argv := a.inGroup(group.Name, script)
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Env = os.Environ()
-	c.ExtraFiles = []*os.File{kvm, vsock}
+	c.ExtraFiles = files
 	c.Stdin, c.Stdout, c.Stderr = a.in, a.out, a.err
 	return c.Run()
 }
@@ -837,9 +878,10 @@ func (a *app) launch(args []string) error {
 	if err = cred.Validate(); err != nil {
 		return err
 	}
-	// ExtraFiles from _devices are 3/4, inherited through the group switch and unshare. Verify the
-	// actual devices before advertising them to vmspawn's socket activation API.
-	for i, path := range []string{"/dev/kvm", "/dev/vhost-vsock"} {
+	// ExtraFiles from _devices are 3/4, inherited through unshare (and the
+	// primary-group restoration if used). Verify them before passing them to
+	// vmspawn's socket activation API.
+	for i, path := range vmDevicePaths {
 		var got, want syscall.Stat_t
 		if err := syscall.Fstat(3+i, &got); err != nil {
 			return err
@@ -971,13 +1013,10 @@ func (a *app) firmware() (string, error) {
 func (a *app) doctor() error {
 	a.reportNSLCopies()
 	failed, vmspawn := false, false
-	for _, tool := range []string{"systemd-vmspawn", "systemd-run", "systemctl", "qemu-system-x86_64", "ssh", "ssh-keygen", "getent", "id", a.groupSwitch, "unshare", "/usr/libexec/virtiofsd", "/usr/lib/systemd/systemd-ssh-proxy"} {
+	for _, tool := range []string{"systemd-vmspawn", "systemd-run", "systemctl", "qemu-system-x86_64", "ssh", "ssh-keygen", "unshare", "/usr/libexec/virtiofsd", "/usr/lib/systemd/systemd-ssh-proxy"} {
 		p, err := exec.LookPath(tool)
 		if err != nil {
 			failed = true
-			if tool == a.groupSwitch {
-				tool = "sg, or util-linux newgrp (on Debian 14: util-linux-extra)"
-			}
 			fmt.Fprintln(a.out, "MISSING", tool)
 		} else {
 			vmspawn = vmspawn || tool == "systemd-vmspawn"
@@ -1000,26 +1039,23 @@ func (a *app) doctor() error {
 			fmt.Fprintln(a.out, "OK", p)
 		}
 	}
-	for _, path := range []string{"/dev/kvm", "/dev/vhost-vsock"} {
-		f, err := os.OpenFile(path, os.O_RDWR, 0)
-		if err != nil {
-			fmt.Fprintf(a.out, "SESSION %s: %v (launch uses existing kvm membership through %s)\n", path, err, a.groupSwitch)
-		} else {
-			f.Close()
-			fmt.Fprintln(a.out, "OK", path)
-		}
-	}
-	// A non-member's group switch can prompt for a password. Only probe device
-	// access once membership is confirmed, without changing host permissions.
-	if err := a.requireKVMGroup(); err != nil {
+	if direct := a.probeVMDevices(); direct == nil {
+		fmt.Fprintln(a.out, "OK direct KVM/vsock access")
+	} else if err := a.requireKVMGroup(); err != nil {
+		// A non-member's group switch can prompt for a password.
 		failed = true
-		fmt.Fprintln(a.out, "MISSING", err)
+		fmt.Fprintln(a.out, "MISSING", a.deviceAccessError(direct, err))
 	} else {
 		fmt.Fprintln(a.out, "OK kvm group membership")
-		check := a.inGroup("kvm", "test -r /dev/kvm && test -w /dev/kvm && test -r /dev/vhost-vsock && test -w /dev/vhost-vsock")
+		check := a.inGroup("kvm", "exec "+shellQuote(a.self)+" _check-devices")
 		if _, err := a.capture(5*time.Second, check[0], check[1:]...); err != nil {
 			failed = true
-			fmt.Fprintln(a.out, "KVM/vsock group access:", err)
+			if errors.Is(err, exec.ErrNotFound) {
+				err = fmt.Errorf("need %s: %w", kvmGroupSwitchTools, err)
+			}
+			fmt.Fprintln(a.out, "MISSING", a.deviceAccessError(direct, err))
+		} else {
+			fmt.Fprintln(a.out, "OK KVM/vsock group access")
 		}
 	}
 	if _, err := a.capture(5*time.Second, "unshare", "--user", "--map-current-user", "true"); err != nil {

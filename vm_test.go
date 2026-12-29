@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -39,17 +40,14 @@ func TestGroupSwitcherPrefersSgAndFallsBackToNewgrp(t *testing.T) {
 	}
 }
 
-func TestVMLaunchOpensTheDevicesThroughTheHostsGroupSwitch(t *testing.T) {
-	for _, c := range []struct {
-		switcher string
-		want     func(script string) []string
-	}{
-		{"sg", func(s string) []string { return []string{"sg", "kvm", "-c", s} }},
-		{"newgrp", func(s string) []string { return []string{"newgrp", "-c", s, "kvm"} }},
-	} {
-		t.Run(c.switcher, func(t *testing.T) {
+func TestVMLaunchOpensDevicesInUserUnit(t *testing.T) {
+	for _, direct := range []bool{false, true} {
+		t.Run("direct="+strconv.FormatBool(direct), func(t *testing.T) {
 			a, f := testApp(t)
-			a.groupSwitch = c.switcher
+			if direct {
+				stubVMDevices(t, a, 0600)
+				breakHost(f, "kvm")
+			}
 			image, digest := localImage(t, "vm image")
 			if err := a.execute([]string{"update", "--image", image, "--digest", digest}); err != nil {
 				t.Fatal(err)
@@ -62,18 +60,125 @@ func TestVMLaunchOpensTheDevicesThroughTheHostsGroupSwitch(t *testing.T) {
 			if v, err = a.runningVM(true); err != nil {
 				t.Fatal(err)
 			}
+			if direct && (f.ran("id") != 0 || f.ran("getent") != 0) {
+				t.Fatalf("direct access should skip the group lookups: %v", f.calls)
+			}
 			for _, call := range f.calls {
 				if call.Bin != "systemd-run" || !slices.Contains(call.Args, "--unit="+vmUnit(v)) {
 					continue
 				}
 				i := slices.Index(call.Args, "--")
-				want := c.want("exec '/test/nsl' _devices " + v.ID)
+				want := []string{a.self, "_devices", v.ID}
 				if i < 0 || !slices.Equal(call.Args[i+1:], want) {
-					t.Fatalf("launch runs %q, want %q", strings.Join(call.Args[i+1:], " "), strings.Join(want, " "))
+					t.Fatalf("launch runs %q, want %q", call.Args[i+1:], want)
 				}
 				return
 			}
 			t.Fatal("the VM was not launched")
+		})
+	}
+}
+
+func stubVMDevices(t *testing.T, a *app, vsockMode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(a.hostRoot, "dev"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for i, path := range vmDevicePaths {
+		path = filepath.Join(a.hostRoot, path)
+		if err := os.WriteFile(path, []byte(filepath.Base(path)+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			if err := os.Chmod(path, vsockMode); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestDevicesPassesBothOpenFilesWithoutGroupSwitch(t *testing.T) {
+	a, f := testApp(t)
+	stubVMDevices(t, a, 0600)
+	bin := t.TempDir()
+	// Stub unshare: prove the service takes the direct path and passes open
+	// descriptors in vmspawn's order. No real device or user namespace needed.
+	unshare := "#!/bin/sh\nread -r kvm <&3 && read -r vsock <&4 || exit 1\nprintf '%s\\n' \"$kvm\" \"$vsock\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "unshare"), []byte(unshare), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	var out bytes.Buffer
+	a.out = &out
+	const id = "0123456789abcdef0123456789abcdef"
+	if err := a.devices([]string{id}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"kvm", "vhost-vsock", "--user", "--map-current-user", "--keep-caps", a.self, "_launch", id}
+	if !slices.Equal(strings.Split(strings.TrimSpace(out.String()), "\n"), want) || len(f.calls) != 0 {
+		t.Fatalf("direct device launch: got %q, runner calls %v", out.String(), f.calls)
+	}
+}
+
+func TestDoctorSkipsGroupLookupsOnlyWhenBothDevicesOpen(t *testing.T) {
+	for _, mode := range []os.FileMode{0600, 0400} {
+		t.Run(mode.String(), func(t *testing.T) {
+			a, f := testApp(t)
+			stubVMDevices(t, a, mode)
+			breakHost(f, "kvm")
+			var out bytes.Buffer
+			a.out = &out
+			t.Setenv("PATH", t.TempDir())
+			f.blocking = func(_ context.Context, bin string, _ []string) (bool, error) {
+				return bin == "systemctl", nil
+			}
+			_ = a.doctor() // Other host tools are intentionally absent.
+			if mode == 0600 {
+				if f.ran("getent") != 0 || f.ran("id") != 0 || !strings.Contains(out.String(), "OK direct KVM/vsock access") {
+					t.Fatal(out.String(), f.calls)
+				}
+			} else {
+				// A readable device alone is not enough: the real open needs O_RDWR.
+				for _, want := range []string{"/dev/vhost-vsock", "sign in at the computer", "join the kvm group for SSH"} {
+					if !strings.Contains(out.String(), want) {
+						t.Fatal(out.String())
+					}
+				}
+				if f.ran("getent") != 1 || f.ran("id") != 1 || f.ran("sg") != 0 || strings.Contains(out.String(), "OK direct KVM/vsock access") {
+					t.Fatal(out.String(), f.calls)
+				}
+			}
+		})
+	}
+}
+
+func TestDeviceUnitUsesGroupOnlyAfterAnOpenFails(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	const childEnv = "NSL_TEST_DEVICE_GROUP_SWITCH"
+	if switcher := os.Getenv(childEnv); switcher != "" {
+		a, _ := testApp(t)
+		a.groupSwitch = switcher
+		// testApp doesn't supply device nodes. The fake host account is
+		// in kvm, so exec should replace this process with the switcher.
+		t.Fatal(a.devices([]string{id}))
+	}
+	for _, switcher := range []string{"sg", "newgrp"} {
+		t.Run(switcher, func(t *testing.T) {
+			bin := t.TempDir()
+			stub := filepath.Join(bin, switcher)
+			if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin)
+			t.Setenv(childEnv, switcher)
+			out, err := exec.Command(os.Args[0], "-test.run=^TestDeviceUnitUsesGroupOnlyAfterAnOpenFails$").CombinedOutput()
+			if err != nil {
+				t.Fatalf("group fallback: %v: %s", err, out)
+			}
+			want := (&app{groupSwitch: switcher}).inGroup("kvm", "exec '/test/nsl' _devices "+id+" --group")
+			if !slices.Equal(strings.Split(strings.TrimSpace(string(out)), "\n"), want[1:]) {
+				t.Fatalf("group fallback passed %q, want %q", out, want[1:])
+			}
 		})
 	}
 }
@@ -94,11 +199,17 @@ func TestDoctorNamesDebian14PackageWhenGroupSwitcherIsMissing(t *testing.T) {
 	a, f := testApp(t)
 	var out bytes.Buffer
 	a.out = &out
-	f.blocking = func(_ context.Context, _ string, _ []string) (bool, error) { return true, nil }
+	// Direct opens fail in the fixture, but the account is in kvm.
+	f.blocking = func(_ context.Context, bin string, _ []string) (bool, error) {
+		if bin == a.groupSwitch {
+			return true, &exec.Error{Name: bin, Err: exec.ErrNotFound}
+		}
+		return bin == "systemctl", nil
+	}
 	if err := a.doctor(); err == nil {
 		t.Fatal("doctor passed without its tools")
 	}
-	const want = "MISSING sg, or util-linux newgrp (on Debian 14: util-linux-extra)\n"
+	const want = "need sg, or util-linux newgrp (on Debian 14: util-linux-extra)"
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("want %q in:\n%s", want, out.String())
 	}
@@ -259,7 +370,7 @@ func TestKVMGroupMembershipBeforeDoctorAndLaunch(t *testing.T) {
 		{name: "supplementary member", group: "kvm:x:993:u\n", groups: "1000 993\n"},
 		{name: "primary member", group: "kvm:x:993:\n", groups: "993 1000\n"},
 		{name: "NSS member", group: "kvm:x:993:\n", groups: "1000 993\n"},
-		{name: "non-member", group: "kvm:x:993:other\n", groups: "1000 1993\n", want: "kvm group membership (ask an administrator to run: sudo usermod -aG kvm 'u'; then retry nsl; no new login needed)"},
+		{name: "non-member", group: "kvm:x:993:other\n", groups: "1000 1993\n", want: "not a member of kvm"},
 		{name: "group lookup failed", fail: "getent", want: "cannot look up kvm group: getent:"},
 		{name: "account lookup failed", group: "kvm:x:993:u\n", fail: "id", want: "cannot look up kvm group membership for u: id:"},
 		{name: "empty group", want: "invalid getent response"},
@@ -302,7 +413,7 @@ func TestKVMGroupMembershipBeforeDoctorAndLaunch(t *testing.T) {
 						want := c.want
 						if want == "" {
 							want = "OK kvm group membership\n"
-						} else if !strings.Contains(out.String(), "MISSING "+c.want) && !strings.Contains(out.String(), "MISSING cannot look up") {
+						} else if !strings.Contains(out.String(), "MISSING KVM/vsock access:") {
 							t.Fatalf("missing diagnostic:\n%s", out.String())
 						}
 						if !strings.Contains(out.String(), want) {
@@ -328,7 +439,12 @@ func TestKVMGroupMembershipBeforeDoctorAndLaunch(t *testing.T) {
 							if !slices.Equal(call.Args, []string{"-G", "--", a.user}) {
 								t.Fatalf("must query the account, not session groups: %v", call)
 							}
-						case "sg", "newgrp", "systemd-run":
+						case "sg", "newgrp":
+							if !slices.Contains(call.Args, "exec '/test/nsl' _check-devices") {
+								t.Fatalf("group probe must open both devices: %v", call)
+							}
+							invoked = true
+						case "systemd-run":
 							invoked = true
 						default:
 							if command == "launch" && c.want != "" {
@@ -362,7 +478,7 @@ func TestDoctorReportsDeviceAccessFailureForKVMMember(t *testing.T) {
 			if err := a.doctor(); err == nil {
 				t.Fatal("doctor passed without device access")
 			}
-			for _, want := range []string{"OK kvm group membership", "KVM/vsock group access: " + switcher + ": device access denied"} {
+			for _, want := range []string{"OK kvm group membership", "group fallback: " + switcher + ": device access denied"} {
 				if !strings.Contains(out.String(), want) {
 					t.Fatalf("want %q in:\n%s", want, out.String())
 				}
@@ -371,12 +487,8 @@ func TestDoctorReportsDeviceAccessFailureForKVMMember(t *testing.T) {
 	}
 }
 
-// TestInternalLaunchCommandsRejectInvalidID guards the 2 shell scripts that
-// `_devices` and `_launch` build: an ID reaches a script only after
-// protocol.ValidID accepted it. The test requires their own validation error,
-// so a run that fails later, at the account lookup, the device or the VM
-// record, does not pass it. Both checks are the first statement of their
-// function, so this needs no root, no VM and no device, and no app state.
+// An ID reaches a shell script only after protocol.ValidID accepted it.
+// Require the validation error, not a later device or state lookup error.
 func TestInternalLaunchCommandsRejectInvalidID(t *testing.T) {
 	a := &app{}
 	valid := "0123456789abcdef0123456789abcdef"
@@ -386,6 +498,7 @@ func TestInternalLaunchCommandsRejectInvalidID(t *testing.T) {
 		{"abc; true"},
 		{"a'b"},
 		{"$(id)"},
+		{"$(id)", "--group"},
 		{valid, valid},
 	} {
 		if err := a.devices(args); err == nil || err.Error() != "internal device launch requires a VM" {
@@ -397,9 +510,8 @@ func TestInternalLaunchCommandsRejectInvalidID(t *testing.T) {
 	}
 }
 
-// TestVMRecordRejectsInvalidID guards the ID that the `_devices` script of
-// `launchVM` carries: a record accepts only an ID that protocol.ValidID
-// accepts, and validate runs when the record loads, before the script exists.
+// TestVMRecordRejectsInvalidID checks the ID that launchVM passes to its unit.
+// Record validation checks it before scheduling the unit.
 func TestVMRecordRejectsInvalidID(t *testing.T) {
 	v := &vmRecord{Schema: 1, ID: randomID(), Owner: os.Getuid(), GID: os.Getgid(), Role: "shared", DataGiB: defaultDataGiB}
 	if err := v.validate(v.Owner, v.GID); err != nil {
