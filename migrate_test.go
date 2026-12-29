@@ -83,7 +83,10 @@ func TestMigrateToSystemStopsSharedAndIsolatedAndRetargetsOwnedLaunchers(t *test
 		Nsl: old, Argv: []string{"editor", "", old}, Field: &execField{Code: "F", Index: 1},
 		Dir: "/home/user with spaces", Icon: "/some/icon.png", MimeType: "text/plain;"}
 	const extra = "Name[fr]=Éditeur\n# Keep this comment\n[Desktop Action Start]\nExec=/usr/bin/other\n"
-	before := string(renderMenuEntry(entry)) + extra
+	// Make the same hand edits to the old cask entry and the expected system
+	// entry. Changes after --cd do not stop the executable from being moved.
+	editTail := strings.NewReplacer("/home/user with spaces", "/home/edited dir", " -- editor %F ", " -- custom-editor %F ")
+	before := editTail.Replace(string(renderMenuEntry(entry))) + extra
 	path := a.menuEntryPath(m.Name, entry.App)
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)
@@ -124,8 +127,13 @@ func TestMigrateToSystemStopsSharedAndIsolatedAndRetargetsOwnedLaunchers(t *test
 	}
 	untouched[a.machinePath(m.Name)] = migrationRead(t, a.machinePath(m.Name))
 	f.calls = nil
+	var out bytes.Buffer
+	a.out = &out
 	if err := a.execute([]string{"migrate-to-system"}); err != nil {
 		t.Fatal(err)
+	}
+	if want := "nsl VMs stopped. You can now run brew uninstall --cask frostyard/tap/nsl.\n"; out.String() != want {
+		t.Errorf("success message with skipped entries: got %q, want %q", out.String(), want)
 	}
 	for _, v := range all {
 		if f.states[vmUnit(v)] != "inactive" || f.ran("systemctl", "--user", "stop", portsUnit(v)) != 1 || f.states[portsUnit(v)] != "inactive" {
@@ -136,7 +144,7 @@ func TestMigrateToSystemStopsSharedAndIsolatedAndRetargetsOwnedLaunchers(t *test
 		t.Error("handoff must not start a VM")
 	}
 	entry.Nsl = systemNSL
-	want := string(renderMenuEntry(entry)) + extra
+	want := editTail.Replace(string(renderMenuEntry(entry))) + extra
 	if got := migrationRead(t, path); got != want {
 		t.Fatalf("launcher:\n%s\nwant:\n%s", got, want)
 	}

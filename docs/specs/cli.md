@@ -123,7 +123,7 @@ Machine names start with a lowercase ASCII letter, then lowercase letters, digit
 
 - When both `/usr/bin/nsl` and the Homebrew cask's `bin/nsl` exist, `doctor` MUST identify both, show which `nsl` PATH selects, and explain how to hand off and uninstall the cask. This is informational, not a failed prerequisite.
 - `migrate-to-system` MUST require an executable `/usr/bin/nsl` before stopping units or editing launchers. It MUST use the shutdown path for every VM of the current state directory, including isolated VMs, and stop any remaining owned forwarder before touching launchers.
-- The handoff MUST replace only the executable in the generated `Exec` and `TryExec` of a matching nsl-owned menu entry, checking its machine ID, file ownership and name. Both fields MUST use the fixed system path, not PATH. No package is removed or installed by this command. It MUST NOT rewrite VM or machine state or change the agent protocol. See [ADR-0020](../adr/0020-homebrew-tap-publication.md).
+- The handoff MUST replace only the executable in `Exec` and `TryExec` of a matching nsl-owned menu entry, checking its machine ID, file ownership and name. `Exec` MUST start with the path in `TryExec` and the generated `run -m NAME --cd` prefix; edits after that prefix MUST stay intact. Both fields MUST use the fixed system path, not PATH. No package is removed or installed by this command. It MUST NOT rewrite VM or machine state or change the agent protocol. See [ADR-0020](../adr/0020-homebrew-tap-publication.md).
 
 ### State, ownership and locking
 

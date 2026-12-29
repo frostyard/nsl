@@ -57,7 +57,7 @@ func (a *app) migrateToSystem() error {
 	if err := a.retargetMenuEntries(); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "nsl VMs stopped and menu entries ready for %s. You can now run %s.\n", systemNSL, brewUninstall)
+	fmt.Fprintf(a.out, "nsl VMs stopped. You can now run %s.\n", brewUninstall)
 	return nil
 }
 
@@ -104,7 +104,8 @@ func (a *app) retargetMachineEntries(files []os.DirEntry, name string) error {
 
 // systemMenuEntry replaces only the executable in nsl's generated Exec and
 // TryExec, leaving guest arguments, field codes and all other keys intact.
-// The old executable need not exist. A customized command is left alone.
+// The old executable need not exist. Only entries with the generated Exec
+// prefix match; edits after --cd are preserved.
 func systemMenuEntry(entry *desktopEntry) []byte {
 	old := entry.TryExec
 	if old == systemNSL || !filepath.IsAbs(old) || filepath.Base(old) != "nsl" {

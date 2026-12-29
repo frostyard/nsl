@@ -60,7 +60,10 @@ login (not with `sudo`), run:
 
 Use the same `NSL_HOME` and `XDG_DATA_HOME` you used with Homebrew. If you
 use more than one state directory, repeat the command for each. The command
-stops the VMs and their helpers and updates the nsl menu entries in place.
+stops the VMs and their helpers. It updates an owned menu entry when
+`TryExec` is an absolute path to `nsl` and `Exec` starts with that same path
+followed by `run -m NAME --cd`. Edits to the directory, app command or
+arguments after `--cd` stay in place; entries that no longer match are skipped.
 It keeps your machines, data and settings. Don't start a machine again until
 the switch is finished. If it fails, fix the reported problem and rerun it
 before removing the cask.
@@ -71,11 +74,11 @@ Once the command succeeds for every affected user, remove just the nsl cask:
 brew uninstall --cask frostyard/tap/nsl
 ```
 
-Open a new terminal if your shell remembers the old path. Entries with a
-hand-edited launch command are left alone; refresh one with
-`nsl app add -m NAME APP` if needed. If you roll back to a host without
-`/usr/bin/nsl`, reinstall the Homebrew cask and refresh the menu entries the
-same way.
+Open a new terminal if your shell remembers the old path.
+Replace any old SSH config block with fresh output from `nsl ssh-config NAME`.
+Refresh a skipped menu entry with `nsl app add -m NAME APP` if needed.
+If you roll back to a host without `/usr/bin/nsl`, reinstall the Homebrew
+cask and refresh the menu entries the same way.
 
 ## Download a release
 
