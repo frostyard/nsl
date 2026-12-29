@@ -15,6 +15,21 @@ builds:
       - linux
     goarch:
       - amd64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+  # Keep the arm64 archive and cask, but package only the architecture that
+  # can start an nsl VM (ADR-0027). Both builds produce a binary called nsl.
+  - id: nsl-arm64
+    binary: nsl
+    main: .
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
       - arm64
     mod_timestamp: "{{ .CommitTimestamp }}"
     flags:
@@ -31,6 +46,41 @@ archives:
       - README.md
       - LICENSE
       - THIRD_PARTY_NOTICES.txt
+nfpms:
+  - ids: [nsl]
+    package_name: frostyard-nsl
+    file_name_template: "{{ .ConventionalFileName }}"
+    maintainer: Brian Ketelsen <bketelsen@gmail.com>
+    description: Run Linux development machines on an atomic host
+    homepage: https://github.com/frostyard/nsl
+    license: MIT
+    section: utils
+    formats: [deb]
+    dependencies:
+      - ca-certificates
+      - dbus-user-session
+      - systemd
+      # Snow on Trixie ships newer systemd than stock Trixie. nsl enforces
+      # the 259 runtime minimum; keep the deb installable on stock Trixie.
+      - systemd-container
+      - qemu-system-x86
+      - ovmf
+      - virtiofsd
+      - openssh-client
+      - libc-bin
+      - coreutils
+      - util-linux
+      # util-linux-extra took over sg and newgrp at 2.42-1. An unqualified
+      # login alternative is already installed on Forky but lacks both tools.
+      - login (<< 1:4.16.0-2+really2.42-1~) | util-linux-extra (>= 2.42-1~)
+    suggests:
+      - waypipe
+      - xdg-utils
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/frostyard-nsl/copyright
+      - src: THIRD_PARTY_NOTICES.txt
+        dst: /usr/share/doc/frostyard-nsl/THIRD_PARTY_NOTICES.txt
 checksum:
   name_template: checksums.txt
 homebrew_casks:

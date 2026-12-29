@@ -111,7 +111,7 @@ jobs:
           args: check
         env:
           GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
-      - name: Render the Homebrew cask
+      - name: Render the release snapshot
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         if: env.HAS_GORELEASER_KEY == 'true'
         with:
@@ -120,6 +120,8 @@ jobs:
           args: release --snapshot --clean
         env:
           GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
-      - name: Check the Homebrew cask
+      - name: Check the Homebrew cask and deb
         if: env.HAS_GORELEASER_KEY == 'true'
-        run: python3 scripts/check-cask.py dist/homebrew/Casks/nsl.rb
+        run: |
+          python3 scripts/check-cask.py dist/homebrew/Casks/nsl.rb
+          bash scripts/check-deb.sh dist

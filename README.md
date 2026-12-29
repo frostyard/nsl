@@ -41,7 +41,7 @@ brew install --cask frostyard/tap/nsl
 nsl doctor
 ```
 
-[Install](https://frostyard.github.io/nsl/getting-started/install/) lists the host requirements and the other ways: a release tarball with its provenance, or a build from source.
+[Install](https://frostyard.github.io/nsl/getting-started/install/) lists the host requirements and other ways to get nsl: the Frostyard APT package on amd64, a release tarball with its provenance, or a build from source.
 
 ## Use
 

@@ -24,6 +24,7 @@ The binary implements the whole CLI contract: machines in the shared VM or, isol
 - [0022 — Desktop menu entries for machine applications](adr/0022-desktop-menu-entries.md)
 - [0021 — Machine-readable output with `--json`](adr/0021-machine-readable-output.md)
 - [0020 — Homebrew tap publication](adr/0020-homebrew-tap-publication.md)
+- [0027 — Publish the nsl CLI as a Debian package](adr/0027-publish-the-nsl-deb.md)
 - [0019 — Persistent publication runner](adr/0019-persistent-publication-runner.md)
 - [0018 — User documentation site](adr/0018-user-documentation-site.md)
 - [0017 — Shared VM and Frostyard machine images](adr/0017-shared-vm-and-machine-images.md)

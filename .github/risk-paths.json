@@ -80,12 +80,17 @@
     {
       "glob": ".goreleaser.yaml",
       "level": "L1",
-      "why": "publication: the release build, archives and the Homebrew cask"
+      "why": "publication: the release build, archives, Debian package and Homebrew cask"
     },
     {
       "glob": "scripts/check-cask.py",
       "level": "L1",
       "why": "publication: the check of the rendered Homebrew cask"
+    },
+    {
+      "glob": "scripts/check-deb.sh",
+      "level": "L1",
+      "why": "publication: the release snapshot check of Debian package identity, dependencies and payload"
     },
     {
       "glob": "scripts/publish-images.py",
