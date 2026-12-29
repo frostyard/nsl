@@ -971,7 +971,7 @@ func (a *app) doctor() error {
 		if err != nil {
 			failed = true
 			if tool == a.groupSwitch {
-				tool = "sg, or util-linux newgrp"
+				tool = "sg, or util-linux newgrp (on Debian 14: util-linux-extra)"
 			}
 			fmt.Fprintln(a.out, "MISSING", tool)
 		} else {
