@@ -40,6 +40,7 @@ Never commit binaries, `build/`, `dist/`, `site/dist/`, coverage artifacts, loca
 
 - Tag format: `v0.13.0` (one `v*` series; `.svu.yml` sets the prefix and keeps `v0`).
 - How a release starts: a `v*` tag push runs `.github/workflows/release.yml` (GoReleaser Pro, provenance attestations, the Homebrew tap pull request).
+- Stable release notes come from [`changelog.d/`](changelog.d/README.md) when the render has valid, non-empty notes; otherwise GoReleaser uses its generated list. The fragment check is advisory, never a required check.
 - Who tags: a maintainer, with `make bump`. Agents never tag, push tags or release.
 - Version rule: `svu next` from Conventional Commit subjects.
 - Internal dependencies: `github.com/frostyard/std` in `go.mod`.
