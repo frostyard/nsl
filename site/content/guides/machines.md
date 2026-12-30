@@ -9,12 +9,13 @@ A machine keeps a Linux distro, its installed packages, services and guest home 
 ## Create a machine
 
 ```sh
-nsl create NAME --distro DISTRO:RELEASE [--default] [--user NAME] [--isolated] [--offline]
+nsl create NAME --distro DISTRO:RELEASE [--default] [--user NAME] [--group NAME] [--isolated] [--offline]
 ```
 
 - `--distro` takes a selector from `nsl images`, such as `debian:13`, `ubuntu:26.04` or `fedora:44`. See [machine images](../reference/machine-images.md).
 - `--default` makes the new machine the default. The first machine is the default anyway.
 - `--user` names the guest account instead of your host username.
+- `--group` names the guest primary group instead of your host primary group.
 - `--isolated` gives the machine its own VM without host access.
 - `--offline` uses only verified images already in the cache.
 
