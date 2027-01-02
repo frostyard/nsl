@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# nsl forwards TERM, which may not have a terminfo entry in the guest.
+debconf-set-selections <<'SEED'
+debconf debconf/frontend select Teletype
+SEED

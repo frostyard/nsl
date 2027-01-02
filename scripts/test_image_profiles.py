@@ -138,6 +138,26 @@ class VMImage(unittest.TestCase):
             # Rawhide changes signing keys at each branch point, so the build fetches the current one.
             self.assertIn('RepositoryKeyFetch=yes', (Path(tmp)/'fedora-rawhide/mkosi.local.conf').read_text())
 
+    def test_debian_family_preseeds_a_frontend_that_does_not_need_terminfo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binaries = Path(tmp)/'bin'
+            binaries.mkdir()
+            setter = binaries/'debconf-set-selections'
+            setter.write_text('#!/bin/sh\nexec cat\n')
+            setter.chmod(0o755)
+            env = dict(os.environ, PATH=f'{binaries}:{os.environ["PATH"]}')
+            for (distribution, release), name in compose.MACHINES.items():
+                profile = compose.select(ROOT, 'machine', distribution, release)
+                if profile['family'] != 'debian':
+                    continue
+                with self.subTest(distribution=distribution, release=release):
+                    destination = Path(tmp)/name
+                    compose.compose(ROOT, destination, profile, 'recipes-pin', 'mkosi-pin')
+                    hook = 'nsl-debconf-finalize.chroot'
+                    self.assertIn(f'FinalizeScripts={hook}', (destination/'mkosi.local.conf').read_text().splitlines())
+                    run = subprocess.run([str(destination/hook)], env=env, capture_output=True, text=True, check=True)
+                    self.assertEqual(run.stdout, 'debconf debconf/frontend select Teletype\n')
+
     def test_osc7_reports_the_directory_in_vte_terminals(self):
         script = str(ROOT/'image/machines/common/overlay/etc/profile.d/nsl-osc7.sh')
         with tempfile.TemporaryDirectory() as tmp:
