@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Debian-family machine image package configuration",
+  "correction": "Test a real debconf question as well as a package with no question when changing the default frontend. nsl forwards TERM; do not make package installation depend on the guest having that terminal's terminfo entry.",
+  "evidence": "Delivery review of 83026ee: with dialog added, macchanger failed to configure on xterm-ghostty without its terminfo. Reproduced in the trixie r9 rootfs (APT exit 100, package half-configured). Teletype answered the same question on trixie and Ubuntu noble.",
+  "promoted_to": ""
+}
