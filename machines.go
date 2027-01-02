@@ -509,12 +509,32 @@ func (a *app) machineListings(vms []*vmRecord) ([]machineListing, error) {
 	return out, nil
 }
 
-func (a *app) listMachines(w io.Writer, vms []*vmRecord) error {
-	machines, err := a.machineListings(vms)
-	if err != nil {
-		return err
+// selectedMachine resolves -m or the default for commands that need a machine.
+func (a *app) selectedMachine(name string) (*machineRecord, error) {
+	if name == "" {
+		current, err := a.defaultMachine()
+		if err != nil {
+			return nil, err
+		}
+		if current == "" {
+			return nil, a.noDefaultMachine()
+		}
+		name = current
 	}
-	return printMachines(w, machines)
+	return a.machine(name)
+}
+
+func (a *app) noDefaultMachine() error {
+	const prefix = "there is no default machine; "
+	machines, err := a.machineListings(nil)
+	if err == nil && len(machines) == 0 {
+		return errors.New(prefix + "create your first machine:\n\n  nsl create debian --distro debian:13\n\nRun nsl images for other choices")
+	}
+	var w strings.Builder
+	if err == nil {
+		_ = printMachines(&w, machines)
+	}
+	return errors.New(prefix + "use -m NAME or nsl default NAME\n" + w.String())
 }
 
 func printMachines(w io.Writer, machines []machineListing) error {
@@ -956,19 +976,7 @@ func (a *app) run(args []string, shell bool) error {
 	if *cd != "" && !filepath.IsAbs(*cd) {
 		return errors.New("--cd takes an absolute machine path")
 	}
-	if *name == "" {
-		current, err := a.defaultMachine()
-		if err != nil {
-			return err
-		}
-		if current == "" {
-			var w strings.Builder
-			_ = a.listMachines(&w, nil)
-			return errors.New("there is no default machine; use -m NAME or nsl default NAME\n" + w.String())
-		}
-		*name = current
-	}
-	m, err := a.machine(*name)
+	m, err := a.selectedMachine(*name)
 	if err != nil {
 		return err
 	}

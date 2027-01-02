@@ -21,8 +21,8 @@ description: Known limits of nsl, and what to check when something goes wrong.
 `nsl doctor` fails
 :   A tool, the UEFI firmware, a device or a permission is missing, or systemd is older than 259. Install the tool or firmware with your host's own tools; `MISSING systemd 259 or newer` needs a newer host release. If doctor reports `MISSING KVM/vsock access`, sign in at the computer on a host that grants local access to both devices, or ask an administrator to run the displayed command to add you to `kvm` for SSH use. After joining, retry nsl; no new login is needed. nsl changes none of these itself.
 
-Bare `nsl` fails and lists machines
-:   There is no default machine, for example after removing it. Run `nsl default NAME`, or `nsl -m NAME`.
+Bare `nsl` reports no default machine
+:   If the machine list is empty, run `nsl create debian --distro debian:13` to create your first machine, or use `nsl images` to see other choices. If machines are listed, run `nsl default NAME` or `nsl -m NAME`.
 
 `nsl run` refuses to run
 :   The current directory is not in a shared tree, or the machine is isolated. Pass `--cd` with an absolute guest path.

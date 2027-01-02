@@ -64,24 +64,6 @@ func appName(s string) (string, error) {
 	return s, nil
 }
 
-// appMachine resolves -m, which names the default machine when absent, as run
-// does.
-func (a *app) appMachine(name string) (*machineRecord, error) {
-	if name == "" {
-		current, err := a.defaultMachine()
-		if err != nil {
-			return nil, err
-		}
-		if current == "" {
-			var w strings.Builder
-			_ = a.listMachines(&w, nil)
-			return nil, errors.New("there is no default machine; use -m NAME or nsl default NAME\n" + w.String())
-		}
-		name = current
-	}
-	return a.machine(name)
-}
-
 // applicationsDir is the user's desktop-entry directory, which desktops watch.
 func (a *app) applicationsDir() string { return filepath.Join(a.dataHome, "applications") }
 
@@ -110,7 +92,7 @@ func (a *app) appAdd(args []string) error {
 	if err != nil {
 		return err
 	}
-	m, err := a.appMachine(*name)
+	m, err := a.selectedMachine(*name)
 	if err != nil {
 		return err
 	}
@@ -206,7 +188,7 @@ func (a *app) appRemove(args []string) error {
 	if err != nil {
 		return err
 	}
-	m, err := a.appMachine(*name)
+	m, err := a.selectedMachine(*name)
 	if err != nil {
 		return err
 	}

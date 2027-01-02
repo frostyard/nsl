@@ -1154,7 +1154,7 @@ func TestAppAddRefusesAnIsolatedOrUnpreparedMachine(t *testing.T) {
 	if err := a.execute([]string{"app", "add", "org.gnome.Calculator"}); err == nil || !strings.Contains(err.Error(), "did not finish") {
 		t.Fatal(err)
 	}
-	// Until a machine exists there is no default machine to read from.
+	// Without a default, the existing machine must be chosen explicitly.
 	if err := a.setDefault(""); err != nil {
 		t.Fatal(err)
 	}
