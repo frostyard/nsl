@@ -49,7 +49,7 @@ Machine names start with a lowercase ASCII letter, then lowercase letters, digit
 ### Selection and entry
 
 - There MUST be zero or one default machine. The first machine created MUST become the default; `--default` MUST select it explicitly.
-- Removing the default MUST leave no default. Bare `nsl` without a default MUST fail and list machines; it MUST NOT pick one implicitly.
+- Removing the default MUST leave no default. When `nsl`, `nsl run`, `nsl app add` or `nsl app remove` needs a default and there is none, it MUST fail without picking a machine. With an empty machine list, stderr MUST show `nsl create debian --distro debian:13` and point to `nsl images` for other choices. With entries in the list, it MUST show them and tell the user to use `-m NAME` or `nsl default NAME`.
 - The host working directory MUST be matched against shared trees by the device and inode of its ancestors, so symlink and bind-mount aliases translate. For example, `/home` and `/var/home` can be two mounts of one subvolume. When it lies in a shared tree and the machine is not isolated, the guest directory MUST be `/mnt/host` followed by the tree's canonical path and the remaining components.
 - A shell whose directory cannot be translated MUST start in the guest home and say so on stderr.
 - `run` with an untranslatable directory and no `--cd` MUST fail without running anything. A command intended for the project directory must not run somewhere else.

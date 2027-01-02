@@ -51,7 +51,7 @@ This prevents a project command from silently running in the guest home when its
 
 ## The default machine
 
-The first machine you create or import becomes the default. Change it with `nsl default NAME`. If you remove the default machine, you'll need to choose another. Until you do, bare `nsl` fails and lists the available machines.
+The first machine you create or import becomes the default. Change it with `nsl default NAME`. If you remove the default and other machines remain, bare `nsl` fails and lists them so you can choose one. If the machine list is empty, it shows a command to create your first machine instead.
 
 ## Your account in a machine
 

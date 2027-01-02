@@ -44,6 +44,37 @@ func withMachine(t *testing.T) (*app, *fakeRunner, *machineRecord) {
 	return a, f, m
 }
 
+func TestMissingDefaultMachineGuidance(t *testing.T) {
+	for _, state := range []string{"empty", "active", "incomplete", "removing"} {
+		t.Run(state, func(t *testing.T) {
+			a, _ := testApp(t)
+			if state != "empty" {
+				occupy(t, a, "debian", state)
+			}
+			for _, args := range [][]string{nil, {"run", "true"}, {"app", "add", "example"}, {"app", "remove", "example"}} {
+				err := a.execute(args)
+				if err == nil {
+					t.Fatalf("nsl %v succeeded without a default", args)
+				}
+				var stderr bytes.Buffer
+				if status := exitStatus(err, &stderr); status != 1 {
+					t.Fatalf("nsl %v exited %d", args, status)
+				}
+				got := stderr.String()
+				if state == "empty" {
+					want := "nsl: there is no default machine; create your first machine:\n\n  nsl create debian --distro debian:13\n\nRun nsl images for other choices\n"
+					if got != want {
+						t.Fatalf("nsl %v: got %q, want %q", args, got, want)
+					}
+				} else if !strings.HasPrefix(got, "nsl: there is no default machine; use -m NAME or nsl default NAME\nMACHINE ") ||
+					!strings.Contains(got, "\ndebian ") || strings.Contains(got, "nsl create") {
+					t.Fatalf("nsl %v: %s", args, got)
+				}
+			}
+		})
+	}
+}
+
 func TestCreateFromALocalImage(t *testing.T) {
 	a, f, m := withMachine(t)
 	if !m.Prepared || m.BuildID != "nsl-machine-debian-trixie-x86-64-r1" || m.User != "u" || m.UID != a.uid || m.Tier != "shared" {
